@@ -1,7 +1,7 @@
 <script def>
 {
   "navigationBarTitleText": "跟做中",
-  "description": "跟做教练跟做页：逐步显示步骤与倒计时、语音朗读与提醒，到点自动进入下一步；点头下一步、摇头上一步，说「乐奇」可暂停、继续、定时或切菜，全程免手做到出锅。"
+  "description": "跟做教练跟做页：逐步显示步骤与倒计时、语音朗读与提醒，到点自动进入下一步；点头下一步、摇头上一步，说「乐奇」可暂停、继续、定时、切菜或提问，说「看一眼」拍一张锅里的照片判断熟没熟，全程免手做到出锅。"
 }
 </script>
 
@@ -81,6 +81,7 @@ export default {
           <text class="chip" ink:if="{{heat}}">{{heat}}</text>
           <text class="chip chip-paused" ink:if="{{phase == 'paused'}}">‖ 已暂停</text>
           <text class="chip chip-paused" ink:if="{{creating}}">整理菜谱中</text>
+          <text class="chip chip-paused" ink:if="{{looking}}">看一眼中</text>
         </view>
         <text class="display">{{stepText}}</text>
         <text class="body-sm tip" ink:if="{{tip}}">{{tip}}</text>

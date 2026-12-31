@@ -1,12 +1,12 @@
 <script def>
 {
   "navigationBarTitleText": "跟做教练",
-  "description": "跟做教练主页：说菜名或按分类选择一道菜，眼镜逐步引导、自动计时，全程免手跟做到出锅；也可以口述自创菜谱。"
+  "description": "跟做教练主页：说菜名或按分类选择一道菜，眼镜逐步引导、自动计时，全程免手跟做到出锅；说「看看能做什么」拍一张食材推荐菜，也可以口述自创菜谱。"
 }
 </script>
 
 <script setup>
-import { createHome, browse, detailRequest } from '../../lib/home.js';
+import { createHome, browse, detailRequest, SCANNED } from '../../lib/home.js';
 import { createAuthoring, AUTHORING, AUTHORING_HOTWORDS } from '../../lib/authoring.js';
 import { homeDeps, createTalker } from '../../lib/platform.js';
 import { weekCountOf } from '../../lib/stats.js';
@@ -162,7 +162,15 @@ export default {
       this.authoringCtrl.feed(text);
       return;
     }
-    this.home.handle(text).catch((error) => console.warn('[home] voice failed', error));
+    this.home.handle(text)
+      .then((result) => {
+        // 「看看能做什么」推荐出来的菜：分类条切到「看到」，列表直接就是它们（说菜名或按确认都能进）
+        if (result && result.type === 'scan' && result.dishes.length) {
+          this.selectedTag = SCANNED;
+          this.refresh();
+        }
+      })
+      .catch((error) => console.warn('[home] voice failed', error));
   },
 };
 </script>
