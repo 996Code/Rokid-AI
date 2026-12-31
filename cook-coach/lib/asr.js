@@ -44,9 +44,13 @@ export function resetAsrState() {
 }
 
 export async function listenOnce({ lang = 'zh-CN', timeoutMs = DEFAULT_TIMEOUT_MS, hotwords = HOTWORDS, graceMs = RESULT_GRACE_MS } = {}) {
-  if (!sessionPathBroken && hotwords && hotwords.length && sessionApi() && micAvailable()) {
+  // 路径与结果都记日志：真机调优要靠它判断热词路径 / 回退路径哪条真的出结果（见 docs/platform-notes.md 坑 4）
+  const useSession = !sessionPathBroken && !!hotwords && hotwords.length > 0 && !!sessionApi() && micAvailable();
+  console.log('[asr] listenOnce via', useSession ? 'session(hotwords)' : 'simple', 'sessionPathBroken =', sessionPathBroken);
+  if (useSession) {
     try {
       const text = await listenWithSession({ lang, timeoutMs, hotwords, graceMs });
+      console.log('[asr] session result', JSON.stringify(text || null), 'sessionPathBroken =', sessionPathBroken);
       if (text) return text;
       // 热词路径什么都没听到：可能是 silence，也可能这台设备的流式接口不工作
       if (sessionPathBroken) return listenSimple({ lang, timeoutMs });
@@ -174,6 +178,7 @@ function listenSimple({ lang, timeoutMs }) {
     const finish = (text) => {
       if (settled) return;
       settled = true;
+      console.log('[asr] simple result', JSON.stringify(text || null));
       if (timer) clearTimer(timer);
       try { recognizer.abort(); } catch (error) { /* 已结束 */ }
       resolve(text);
