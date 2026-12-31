@@ -41,16 +41,24 @@ export default {
     if (this.controller) this.controller.unload();
   },
 
+  // 平台事件原样记一条日志：模拟器 / 真机上看实际键码与手势（镜腿操作到底派发哪些事件，文档没写全）
   onHeadGesture(event) {
+    console.log('[cc] gesture', event && event.gesture, event && event.confidence);
     if (this.controller) this.controller.headGesture(event);
   },
 
   onKeyUp(event) {
+    console.log('[cc] keyUp', event && event.code);
     if (this.controller && this.controller.keyUp(event)) event.preventDefault();
+  },
+
+  onKeyDown(event) {
+    console.log('[cc] onKeyDown', event && event.code);
   },
 
   // 语音唤醒（「乐奇」）：接管默认动作，先听一句指令再分发
   onVoiceWakeup(event) {
+    console.log('[cc] wakeup', event && event.keyword);
     if (this.controller && this.controller.voiceWakeup()) event.preventDefault();
   },
 };

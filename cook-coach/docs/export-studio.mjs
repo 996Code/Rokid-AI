@@ -4,7 +4,7 @@
 //   node docs/export-studio.mjs --push   → 另外把这棵树作为孤儿分支 studio 提交并推送，供 Studio「GitHub 导入」
 //                                          地址填 https://github.com/996Code/Rokid-AI/tree/studio
 // Studio 的 GitHub 导入是只读快照（不会回写），所以每次要更新云端工程就重跑 --push 再导入一次。
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,14 +42,15 @@ if (process.argv.includes('--push')) {
   git(['read-tree', '--empty']);
   git(['--work-tree', outDir, 'add', '-A']);
   const tree = git(['write-tree']);
-  const parent = execFileSync('git', ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], { cwd: repoDir, encoding: 'utf8' }).trim();
+  // 分支首次推送时不存在，rev-parse 会以非零退出——用 spawnSync 容错
+  const parent = spawnSync('git', ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], { cwd: repoDir, encoding: 'utf8' }).stdout.trim();
   const head = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repoDir, encoding: 'utf8' }).trim();
   const message = `studio: 导出 cook-coach 运行文件（对应 main@${head}）——供 AIUI Studio GitHub 导入`;
   const commitArgs = ['commit-tree', tree, '-m', message];
   if (parent) commitArgs.push('-p', parent);
   const commit = git(commitArgs);
   git(['update-ref', `refs/heads/${branch}`, commit]);
-  execFileSync('git', ['push', 'origin', `${branch}:${branch}`], { cwd: repoDir, stdio: 'inherit' });
+  execFileSync('git', ['push', 'origin', `${branch}:${branch}`], { cwd: repoDir, stdio: 'inherit', env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
   rmSync(indexPath, { force: true });
   console.log(`[export-studio] 已推送 ${branch} → ${commit.slice(0, 7)}（对应 main@${head}）；Studio 导入地址：https://github.com/996Code/Rokid-AI/tree/${branch}`);
 }

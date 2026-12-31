@@ -41,6 +41,7 @@ export default {
 
   onKeyUp(event) {
     const code = event && event.code;
+    console.log('[cc] home keyUp', code);
     const n = this.data.recipes.length;
     if (code === 'ArrowDown' || code === 'ArrowUp') {
       const cur = this.data.focus < 0 ? 0 : this.data.focus;
