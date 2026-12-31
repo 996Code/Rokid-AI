@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import {
   validateRecipe, validateRecipeList, builtinRecipes, matchDish, formatStep, totalSeconds, timersOf, stepSpeech,
   lintRecipe, lintRecipeList, RECIPE_STORAGE_KEY,
@@ -152,4 +154,13 @@ test('lintRecipeList：菜名重复算 error；告警带菜谱 id；内置菜谱
   assert.equal(warnings.length, 1);
   // 内置 3 道菜是数据层的样板，必须 0 error 0 warning
   assert.deepEqual(lintRecipeList(RECIPES), { errors: [], warnings: [] });
+});
+
+test('data/recipes/：磁盘上的菜谱文件 = RECIPES 里的 id（文件名即 id，一个都不能漏登记 / 多登记）', () => {
+  const dir = fileURLToPath(new URL('../data/recipes/', import.meta.url));
+  const onDisk = readdirSync(dir)
+    .filter((f) => f.endsWith('.js') && f !== 'index.js' && !f.startsWith('_'))
+    .map((f) => f.replace(/\.js$/, ''))
+    .sort();
+  assert.deepEqual([...RECIPES].map((r) => r.id).sort(), onDisk);
 });

@@ -1,39 +1,26 @@
-// 导出给 AIUI Studio 的干净工程：只含 aix pack 会打进包里的运行文件（app.js / app.json / lib / pages / widgets），
+// 导出给 AIUI Studio 的干净工程：只含 aix pack 会打进包里的运行文件（app.js / app.json / lib / pages / widgets / data），
 // 不带 node_modules、测试、文档、skill。两种用途：
 //   node docs/export-studio.mjs          → 复制到 ../cook-coach-studio/（仓库外），供 Studio「本地导入」或手工检查
 //   node docs/export-studio.mjs --push   → 另外把这棵树作为孤儿分支 studio 提交并推送，供 Studio「GitHub 导入」
 //                                          地址填 https://github.com/996Code/Rokid-AI/tree/studio
 // Studio 的 GitHub 导入是只读快照（不会回写），所以每次要更新云端工程就重跑 --push 再导入一次。
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runtimeFiles, missingImports } from './export-plan.mjs';
 
 const projectDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repoDir = resolve(projectDir, '..');
 const outDir = resolve(projectDir, '..', '..', 'cook-coach-studio');
 const branch = 'studio';
 
-// 与 aix pack 的收录范围一致：按 app.json 的声明 + lib / data 目录推导，新增页面 / 组件 / 菜谱时无需改这里
-function walkJs(dir, out) {
-  for (const entry of readdirSync(join(projectDir, dir), { withFileTypes: true })) {
-    const rel = `${dir}/${entry.name}`;
-    if (entry.isDirectory()) walkJs(rel, out);
-    else if (entry.name.endsWith('.js') && !entry.name.startsWith('_')) out.push(rel);
-  }
+const files = runtimeFiles(projectDir);
+// 导出树必须自洽：引用了没导出的文件（典型：data/ 里下划线开头的模板），Studio 导入后一加载就缺模块
+const missing = missingImports(files, projectDir);
+if (missing.length) {
+  throw new Error(`导出清单里有解析不到的 import（补进导出范围，或改掉引用）：\n  ${missing.map((m) => `${m.file} → ${m.specifier}`).join('\n  ')}`);
 }
-
-function runtimeFiles() {
-  const app = JSON.parse(readFileSync(join(projectDir, 'app.json'), 'utf8'));
-  const files = ['app.js', 'app.json'];
-  for (const page of app.pages || []) files.push(`${page}.ink`);
-  for (const widget of app.widgets || []) files.push(`${widget.path}.ink`);
-  for (const entry of readdirSync(join(projectDir, 'lib'))) if (entry.endsWith('.js')) files.push(`lib/${entry}`);
-  walkJs('data', files); // 菜谱 + 配置；_template.js 之类下划线开头的不导出
-  return files;
-}
-
-const files = runtimeFiles();
 rmSync(outDir, { recursive: true, force: true });
 for (const rel of files) {
   const src = join(projectDir, rel);
