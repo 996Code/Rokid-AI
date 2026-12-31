@@ -1,0 +1,20 @@
+# Dependencies and build output
+node_modules/
+dist/
+*.aix
+
+# Package manifest is generated at pack time; these are dev-only
+package.json
+package-lock.json
+.gitignore
+.aixignore
+
+# Dev-only: skills, docs, tests, VCS, agent notes
+.git/
+.agents/
+.claude/
+docs/
+test/
+skills-lock.json
+AGENTS.md
+.DS_Store

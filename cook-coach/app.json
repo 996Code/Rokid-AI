@@ -1,0 +1,22 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/cook/index",
+    "pages/recipe/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "跟做教练"
+  },
+  "widgets": [
+    {
+      "path": "widgets/count/index",
+      "family": "1x1",
+      "placement": "persistent",
+      "displayName": "本周下厨",
+      "description": "显示跟做教练本周的跟做次数。"
+    }
+  ],
+  "permissions": [
+    "RECORD_AUDIO"
+  ]
+}

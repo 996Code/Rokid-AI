@@ -1,0 +1,64 @@
+# AIUI 平台要点与深坑（2026-12-30 实测，Ink 运行时 0.22.1）
+
+> 完整 API 参考：`life-commentator/.agents/skills/aiui-dev/references/`（SKILL.md 是索引）。本文件只记「文档没写、但会咬人」的部分。
+
+## 坑 1（最严重）：`globalThis` 不是标准全局对象
+
+Ink 页面/模块里 `globalThis` 是运行时逐步挂载属性的沙箱对象：
+
+- `globalThis.setTimeout / clearTimeout / console / JSON / Promise / fetch` **始终是 undefined**
+- `globalThis.navigator / localStorage` 在一次冷启动里是 undefined，热重载后变 object（不可依赖）
+- 裸标识符 `navigator`、`localStorage`、`setTimeout`、`SpeechSynthesisUtterance` 等始终可用
+
+所以：**任何 `globalThis.xxx` 写法在真机/预览上都可能拿到 undefined，而 Node 测试全绿**（Node 里 globalThis 是真全局）。已封装：
+
+- `lib/timers.js`：`setTimer / clearTimer / sleep`（从裸名解析）
+- `lib/env.js`：`getNavigator() / getStorage() / getSpeechSynthesis() / constructorOf('名字') / encodeBase64() / imageBlobEncoder()`（裸名优先，回退 window/globalThis；`getStorage()` 无存储时返回 null）
+
+提交前检查：`grep -rn "globalThis\." lib pages widgets workers` 只允许命中 env.js / timers.js。
+官方 `references/apis/window.md` 声称 window/self/globalThis/global 是同一对象——以它的**代码示例**（裸标识符）为准，别信那句话。
+
+## 坑 2：预览沙箱的能力边界
+
+`npx aix preview . --dev`（与 AIUI Studio 在线预览同一 Ink 运行时）：
+
+- **有**：页面渲染、按键模拟（Enter/Backspace/ArrowUp/Down）、路由、定时器、`localStorage`（裸名）、错误态
+- **无/假**：`ImageCapture`/`MediaRecorder` 构造器缺失（相机路径可走到 `getUserMedia` 但永不 resolve → 10s 超时）、`LanguageModel`、`speechSynthesis`、`SpeechRecognition*`、`enableWorldAwareness`
+- 后台标签页定时器被节流——直播/倒计时类测试别按真实墙钟断言
+
+结论：渲染/状态/导航/计时逻辑在预览验证；媒体与模型的真实效果用 Node 假实现测交互，最终以真机为准。
+
+## 坑 3：`SpeechSynthesisTask` 事件绑定
+
+文档只列了 `onerror/onabort` 属性，没提 `addEventListener`——**两种都绑**（`lib/tts.js` 的 `onEvent` 已处理）。TTS 逐词字幕：`synthesize(utterance, { subtitles: 'word' })` → `SpeechAudioPlayer(task, { trackMode })` → `textTrack` 的 cuechange 事件 → `cue.charIndex/charLength` 驱动 `<timed-text>` 高亮。
+
+## 坑 4：ASR 两条路径
+
+- `SpeechRecognitionSession`（热词 `phrases` + boost，需 `getCapabilities().phrases` 支持；自己 `getUserMedia` + `MediaRecorder(250ms timeslice)` 喂 `session.audio.getWriter()`，写入要串行化）
+- `SpeechRecognition`（平台开麦，无热词）作为回退
+- 两条都要在安静假设下实测识别率再择优；失败要有 `sessionPathBroken` 类的一次运行内熔断（参考 `lib/asr.js`）
+
+## 坑 5：打包与权限
+
+- `.aixignore` 必须配（`aix check` 会扫 node_modules）；`aix pack` 把不在排除表里的全塞进去——AGENTS.md/docs/test 都要排除
+- **改完代码重新 pack**（曾有旧包缺新模块的事故）
+- `app.json.permissions` 与实际调用必须一致（商店审核核查）； cook-coach 只需 `RECORD_AUDIO`
+- `aix check` 0 诊断是「完成」的定义之一
+
+## 测试基建（直接复用）
+
+- `node --import ./test/register.mjs --test --test-timeout=15000 test/*.test.mjs`（register.mjs 把 AIUI 内置模块 `'language-model'` 映射到 `test/stubs/`）
+- 控制器 + 依赖注入：平台能力全部走 `deps` 参数（`lib/platform.js` 生产装配），Node 里用假实现跑全流程；定时器注入假时钟，避免真实 sleep 的 flaky
+- 计时类断言用可控时钟，不要 `await realSleep`
+
+## 在线/真机
+
+- AIUI Studio（https://aiui.rokid.com，作者账号登录）：浏览器 IDE + 在线运行时预览（= 本地 preview 的云端版）+ 绑定工程直接提审商店
+- 真机：Rokid AI App 推送，或 `npx aix install/launch-page/launch-widget`（走 ADB）；按键 = 上/下/确认/返回，「乐奇」语音唤醒，Page 内 `enableWorldAwareness()` → `onHeadGesture('nod'|'shake')`（置信度阈值 + 去抖）
+
+## 文档工具链（对外材料）
+
+- docx/pptx 一律脚本生成（`docs/make-proposal.mjs` / `make-deck.mjs`），docx 用 `docx` npm 包，pptx 用 `pptxgenjs`
+- 生成后必须渲染目检：LibreOffice headless 转 PDF → `pdftoppm -png` 逐页看（本机：ZCode 预装工具 `~/.zcode/preinstalled-tools/production/bin/zcode-soffice` 经插件启动器调用，**不要直接调 soffice**——会弹错误框并留下垃圾配置）
+- docx 目录：生成后跑 docx 插件的 `add_toc_placeholders.py --auto` + `postcheck.py`（需 zcode-python，`-I` 参数）
+- 已修过的排版坑：封面色块行高 `exact` + 文档默认 1.3 倍行距 → 标题撑高裁掉副标题（改为显式单倍行距 + `atLeast`）；表格行高按字体回退计算

@@ -1,0 +1,4 @@
+node_modules/
+dist/
+*.aix
+.DS_Store

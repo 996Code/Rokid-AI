@@ -1,0 +1,24 @@
+{
+  "name": "cook-coach",
+  "version": "0.1.0",
+  "description": "",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "node --import ./test/register.mjs --test --test-timeout=15000 test/*.test.mjs",
+    "check": "aix check .",
+    "preview": "aix preview . --dev",
+    "pack": "aix pack . -o dist/cook-coach.aix",
+    "verify": "npm run check && npm test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "devDependencies": {
+    "@yodaos-pkg/aix-cli": "^1.0.0",
+    "docx": "^9.22.0"
+  }
+}

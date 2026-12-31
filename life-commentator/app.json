@@ -1,0 +1,24 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/highlights/index",
+    "pages/highlight/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "生活解说员"
+  },
+  "widgets": [
+    {
+      "path": "widgets/count/index",
+      "family": "1x1",
+      "placement": "persistent",
+      "displayName": "名场面",
+      "description": "显示生活解说员收藏的名场面数量。"
+    }
+  ],
+  "permissions": [
+    "CAMERA",
+    "GEOLOCATION",
+    "RECORD_AUDIO"
+  ]
+}

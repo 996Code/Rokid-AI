@@ -1,0 +1,19 @@
+{
+  "name": "life-commentator",
+  "version": "0.1.0",
+  "description": "生活解说员 — Rokid AIUI 智能体（Spatial Joy 2026 · AI 赛道）：把眼前的一切解说成体育赛事 / 动物世界 / 美食纪录片",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --import ./test/register.mjs --test --test-timeout=15000 test/*.test.mjs",
+    "check": "aix check .",
+    "preview": "aix preview . --dev",
+    "pack": "aix pack . -o dist/life-commentator.aix",
+    "verify": "npm run check && npm test"
+  },
+  "devDependencies": {
+    "@yodaos-pkg/aix-cli": "^1.0.0",
+    "docx": "^9.22.0",
+    "pptxgenjs": "^4.0.1"
+  }
+}
