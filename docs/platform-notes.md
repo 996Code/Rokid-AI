@@ -45,6 +45,16 @@ Ink 页面/模块里 `globalThis` 是运行时逐步挂载属性的沙箱对象�
 - `app.json.permissions` 与实际调用必须一致（商店审核核查）； cook-coach 只需 `RECORD_AUDIO`
 - `aix check` 0 诊断是「完成」的定义之一
 
+## 坑 6：`LanguageModel`（大模型入口）
+
+API 按 2026-12-31 的官方文档（https://open.rokid.com/aiui/api/ai/language-model ，v0.22.1）写；**真机上一次都没跑过**，模拟器 / 预览沙箱里 `LanguageModel` 不存在（`modelAvailable()` 直接 false，走降级）。
+
+- `import { LanguageModel } from 'language-model'`（也可当全局用）；`LanguageModel.availability()` → `'available' | 'unavailable'`；`LanguageModel.create({ initialPrompts: [{ role: 'system', content }], tools? })` → 会话；`session.prompt(string | messages)` → `Promise<string>`（整段返回；要流式用 `promptStreaming`）；用完 `session.destroy()`
+- `initialPrompts` 只能在 `create` 时给，之后不能改；system / assistant 消息的 content 只能是字符串。**同一会话同一时间只能有一个活动请求**——`cook-coach/lib/llm.js` 的做法是每次调用开一个会话、`finally` 里销毁（`withSession`），天然不会并发
+- 默认模型 Qwen3.6-plus（多模态，上下文 1M / 输出 64K）；`create({ model })` 可换，但 DeepSeek-V4-Pro 是纯文本模型。图像只在 `role: 'user'` 的结构化消息里（`content: [{ type: 'text' }, { type: 'image_url', image_url: { url } }]`）——**跟做教练不用图像**（策划案 4.3，且相机权限是红线）
+- 文档没写提示词长度 / 频率限制 / 超时，**超时必须自己加**（`withTimeout` 包住 `prompt`）；空文本 / 空数组 / 空图片 URL 会直接失败。文档没有错误类，捕获后按「不可用」或「请求失败」自行映射（`LlmError(code)`）
+- 模型输出进库前要过 schema（`library.normalizeGenerated` + `validateRecipe`）：输出不是 JSON、字段越界、步骤不足都是正常现象，提示词里给示例 + 失败带反馈重试一次（`authoring.composeRecipe`），再不行就降级
+
 ## 测试基建（直接复用）
 
 - `node --import ./test/register.mjs --test --test-timeout=15000 test/*.test.mjs`（register.mjs 把 AIUI 内置模块 `'language-model'` 映射到 `test/stubs/`）
