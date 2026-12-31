@@ -42,7 +42,7 @@ Ink 页面/模块里 `globalThis` 是运行时逐步挂载属性的沙箱对象�
 
 - `.aixignore` 必须配（`aix check` 会扫 node_modules）；`aix pack` 把不在排除表里的全塞进去——AGENTS.md/docs/test 都要排除
 - **改完代码重新 pack**（曾有旧包缺新模块的事故）
-- `app.json.permissions` 与实际调用必须一致（商店审核核查）； cook-coach 只需 `RECORD_AUDIO`
+- `app.json.permissions` 与实际调用必须一致（商店审核核查）； cook-coach 需要 `RECORD_AUDIO` + `CAMERA`（视觉辅助，2027-01-01 起）
 - `aix check` 0 诊断是「完成」的定义之一
 
 ## 坑 6：`LanguageModel`（大模型入口）
@@ -54,6 +54,18 @@ API 按 2026-12-31 的官方文档（https://open.rokid.com/aiui/api/ai/language
 - 默认模型 Qwen3.6-plus（多模态，上下文 1M / 输出 64K）；`create({ model })` 可换，但 DeepSeek-V4-Pro 是纯文本模型。图像只在 `role: 'user'` 的结构化消息里（`content: [{ type: 'text' }, { type: 'image_url', image_url: { url } }]`）——**跟做教练不用图像**（策划案 4.3，且相机权限是红线）
 - 文档没写提示词长度 / 频率限制 / 超时，**超时必须自己加**（`withTimeout` 包住 `prompt`）；空文本 / 空数组 / 空图片 URL 会直接失败。文档没有错误类，捕获后按「不可用」或「请求失败」自行映射（`LlmError(code)`）
 - 模型输出进库前要过 schema（`library.normalizeGenerated` + `validateRecipe`）：输出不是 JSON、字段越界、步骤不足都是正常现象，提示词里给示例 + 失败带反馈重试一次（`authoring.composeRecipe`），再不行就降级
+
+## 坑 7：相机（`getUserMedia` → `ImageCapture.takePhoto`）
+
+按 skill `references/apis/media.md`（v0.22.1）与生活解说员的 `lib/capture.js` 写；cook-coach 的 `lib/capture.js` 从那里移植。**真机一项没跑过**；本地预览沙箱里 `getUserMedia` 永不 resolve → 10s 后 `CAMERA_TIMEOUT` 走降级。
+
+- `app.json.permissions` 必须声明 `CAMERA`，且**从用户交互（语音唤醒 / 按键 / 点击）中调用** `getUserMedia`；声明不等于授权，拒绝与无硬件都要在调用处处理（`mapCameraError`）
+- `new ImageCapture(videoTrack)` → `takePhoto({ mode, quality, enableSystemPreview })` 返回编码好的 `Blob`；`grabFrame()` 返回 `ImageBitmap`。`mode`：`default` 通用（默认编码 3024×4032）/ `wide` 近距广角（2016×2688，文档说是扫码用）/ `telephoto` 远处文字（2016×1512）。Blob 不带宽高，要 `createImageBitmap()` 解码才知道；用完 `close()`
+- 送模型前缩放：`createImageBitmap(blob, { resizeWidth | resizeHeight, resizeQuality })` → `createImageBlob(bitmap, { type: 'image/jpeg', quality })`（`lib/env.js` 的 `imageBitmapDecoder()` / `imageBlobEncoder()`）。两个 API 在眼镜上有没有**未验**——没有就退到原图（几 MB 的 base64，要测模型能不能收）
+- 约束逐级降级：`{ facingMode: { ideal: 'environment' }, width, height }` → `{ facingMode: 'environment' }` → `true`，只在 `TypeError` / `OverconstrainedError` 时降；`NotAllowedError` 直接报 `CAMERA_DENIED`。眼镜只有朝外的摄像头，`facingMode` 可能根本不被接受
+- **视频轨必须在 `finally` 里 stop**，相机才释放；`getUserMedia` 超时后迟到的流也要立刻 stop（`withTimeout(..., onLate)`），不然相机一直被占着、下次 `CAMERA_BUSY`
+- 图像进模型：`role: 'user'` 的结构化消息 `content: [{ type: 'text' }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,…' } }]`（`lib/llm.js` `imageMessage`）；system 消息只能放字符串
+- 测试里用 `Object.defineProperty(globalThis, 'navigator' | 'ImageCapture' | 'createImageBitmap' | 'createImageBlob', { value, configurable: true })` 注入假实现（Node 22 的 `navigator` 是全局 getter，直接赋值不行），`afterEach` 恢复——见 `cook-coach/test/capture.test.mjs`
 
 ## 测试基建（直接复用）
 
