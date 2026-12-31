@@ -15,7 +15,7 @@
 
 | 优先级 | 项目 | 现状 | 下一步 |
 |---|---|---|---|
-| **P0** | `cook-coach/` | 骨架 + 26 测试全绿；跟做引擎未开发 | 按 `cook-coach/AGENTS.md` 的「开发计划」逐周推进，第 1 周目标：3 道菜可完整跟做 |
+| **P0** | `cook-coach/` | 跟做引擎第 1 周已上线（2026-12-31：54 测试绿、`preview` 过状态；**真机未验**） | 第 2 周（到 01-12）：菜谱扩到 50 / 问一句接模型 / 自创菜谱 / 复做记忆；真机调优等样机 |
 | P1 | `life-commentator/` | v0.1 完成（67 测试、已打包），策划案过审 | **冻结**。样机到位后做真机验证（其 AGENTS.md 有逐项清单）+ 补真机视频 |
 | — | street-guide | 已拒，不入库 | 不要恢复、不要参考其策划案方向；lib 代码已收割 |
 
@@ -58,3 +58,4 @@
 
 - Node ≥ 20；每个项目 `npm install` 后即可 `npm run verify`
 - 首次 commit 前：`git config user.name "dev-agent"`、`git config user.email "<你的机器人邮箱>"`（本仓库不做强制校验，但历史要能区分人机）
+- 本机 SSH 密钥未被 GitHub 接受、`gh` 未安装：clone/push 走 HTTPS（`https://github.com/996Code/Rokid-AI.git`，凭据在 Git Credential Manager 的 `996Code` 账号下）；要用 SSH 需作者把 `~/.ssh/id_ed25519.pub` 加到 GitHub 账号

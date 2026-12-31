@@ -24,3 +24,10 @@ export const goHome = () => go('home');
 export function navigateBack(delta = 1) {
   wx.navigateBack({ delta });
 }
+
+// 回主页：有上一页就返回（跟做页是从主页进来的）；没有上一页（直接打开）时 navigateBack 会走 fail，再导航到主页
+export function backOrHome() {
+  return new Promise((resolve, reject) => {
+    wx.navigateBack({ delta: 1, success: resolve, fail: () => go('home').then(resolve, reject) });
+  });
+}

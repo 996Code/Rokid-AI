@@ -5,10 +5,10 @@
 </script>
 
 <script setup>
-import { getStorage } from '../../lib/env.js';
+import { loadStats, weekCountOf } from '../../lib/stats.js';
 
-// 桌面 Widget：显示本周跟做次数。数据键 cc.stats.v1 由跟做引擎在每次完成后更新
-// （结构见 cook-coach/AGENTS.md「存储设计」；引擎未上线前恒为 0）。
+// 桌面 Widget：显示本周跟做次数。数据键 cc.stats.v1 由跟做引擎在每次出锅后更新，
+// 与主页读同一个真相源（stats.js 负责归一化与周滚动）。
 export default {
   data: {
     count: 0,
@@ -28,9 +28,7 @@ export default {
 
   refresh() {
     try {
-      const storage = getStorage();
-      const stats = storage ? JSON.parse(storage.getItem('cc.stats.v1') || '{}') : {};
-      this.setData({ count: Number(stats.weekCount) || 0 });
+      this.setData({ count: weekCountOf(loadStats()) });
     } catch (error) {
       console.warn('[widget] refresh failed', error);
     }

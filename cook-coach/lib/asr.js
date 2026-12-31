@@ -7,14 +7,15 @@
 import { setTimer, clearTimer } from './timers.js';
 import { withTimeout } from './util.js';
 import { constructorOf, getNavigator } from './env.js';
+import { HOTWORDS } from './commands.js';
 
 const DEFAULT_TIMEOUT_MS = 4000;
 const CAPABILITY_TIMEOUT_MS = 1500;
 const RESULT_GRACE_MS = 1500; // 关闭音频写入后，给识别出结果留的时间
 const HOTWORD_BOOST = 5;
 
-// 与 commands.js 对应的指令说法，用作 ASR 热词
-export const HOTWORDS = ['解说一下', '动物世界', '足球解说', '再来一段', '继续直播', '更夸张点', '名场面'];
+// 默认热词 = 跟做指令（commands.js）；调用方也可显式传入
+export { HOTWORDS };
 
 // 热词路径在一次运行内失败过（写入了音频却拿不到结果）就不再尝试，避免每次唤醒都白等
 let sessionPathBroken = false;

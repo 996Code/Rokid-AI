@@ -42,3 +42,9 @@ test('HOTWORDS 覆盖全部控制指令（菜名不进热词表）', () => {
     assert.ok(HOTWORDS.includes(word), word);
   }
 });
+
+test('asr.js 的默认热词就是跟做指令（曾经残留姊妹工程的解说词）', async () => {
+  const { HOTWORDS: asrWords } = await import('../lib/asr.js');
+  assert.deepEqual(asrWords, HOTWORDS);
+  assert.ok(!asrWords.includes('解说一下'));
+});
