@@ -7,6 +7,6 @@ export default {
     console.error('[cc] uncaught error:', message);
   },
   globalData: {
-    version: '0.1.0',
+    version: '0.2.0',
   },
 };
