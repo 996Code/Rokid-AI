@@ -15,7 +15,7 @@ export default {
   steps: [
     { action: '鲫鱼洗净擦干，豆腐切块，姜切片', tip: '鱼腹黑膜撕净、擦干水，煎时才不破皮' },
     { action: '热锅倒油，下姜片和鲫鱼，煎一面', seconds: 180, heat: '中火', tip: '晃锅鱼能滑动、边缘金黄就翻面' },
-    { action: '翻面煎至金黄，淋入料酒', seconds: 150, heat: '中火', tip: '两面金黄、闻到焦香就加热水' },
+    { action: '翻面煎至金黄，淋入料酒', seconds: 150, advanceOnDone: false, heat: '中火', tip: '两面金黄、闻到焦香就加热水' },
     {
       action: '倒入开水没过鱼，滚至汤色奶白',
       heat: '大火',

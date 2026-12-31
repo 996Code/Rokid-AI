@@ -15,7 +15,7 @@ export default {
   steps: [
     { action: '银耳提前一小时冷水泡发', tip: '泡到完全舒展、颜色发白、捏着软有弹性' },
     { action: '银耳去黄蒂撕小朵，莲子红枣洗净', tip: '撕得越碎越容易出胶' },
-    { action: '银耳莲子红枣加足水，大火煮开', seconds: 240, heat: '大火', tip: '水量没过食材三倍，水面翻大泡就是开了' },
+    { action: '银耳莲子红枣加足水，大火煮开', seconds: 240, advanceOnDone: false, heat: '大火', tip: '水量没过食材三倍，水面翻大泡就是开了' },
     {
       action: '转小火慢炖到银耳出胶',
       heat: '小火',

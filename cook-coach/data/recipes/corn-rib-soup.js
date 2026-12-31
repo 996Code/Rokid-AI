@@ -21,7 +21,7 @@ export default {
       tip: '水开、灰褐色浮沫浮满水面就能捞',
     },
     { action: '倒掉焯水，排骨温水冲净放回锅', tip: '用温水冲，冷水一激肉就发柴' },
-    { action: '加姜片、玉米和开水没过排骨，烧开', seconds: 180, heat: '大火', tip: '汤面翻滚就是开了；水一次加够别中途添' },
+    { action: '加姜片、玉米和开水没过排骨，烧开', seconds: 180, advanceOnDone: false, heat: '大火', tip: '汤面翻滚就是开了；水一次加够别中途添' },
     {
       action: '撇净浮沫，转小火慢炖',
       heat: '小火',

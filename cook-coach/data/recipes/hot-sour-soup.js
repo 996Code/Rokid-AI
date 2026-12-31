@@ -18,7 +18,7 @@ export default {
   steps: [
     { action: '豆腐、香菇、泡发木耳分别切丝', tip: '切得细而匀，豆腐丝放盐水里泡着不碎' },
     { action: '鸡蛋打散，淀粉加水调成水淀粉', tip: '淀粉和水 1 比 3，调到没有干粉疙瘩' },
-    { action: '锅中加两碗水烧开', seconds: 180, heat: '大火', tip: '锅底冒密集小泡、响声变大就是开了' },
+    { action: '锅中加两碗水烧开', seconds: 180, advanceOnDone: false, heat: '大火', tip: '锅底冒密集小泡、响声变大就是开了' },
     { action: '下香菇丝、木耳丝和豆腐丝', seconds: 180, heat: '中火', tip: '汤重新滚起来、豆腐丝浮起来就好' },
     { action: '加盐和白胡椒粉，淋入水淀粉', seconds: 30, heat: '中火', tip: '边倒边搅，汤能薄薄挂住勺背就好' },
     { action: '绕圈淋入蛋液，先别搅', seconds: 20, heat: '小火', tip: '蛋液细线淋入，等 5 秒蛋花浮起再轻推' },

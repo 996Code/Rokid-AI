@@ -146,6 +146,18 @@ test('lintRecipe：合格菜谱零告警；每条内容规则各自触发', () =
   assert.deepEqual(lintRecipe({ ...CLEAN, id: 'Bad Id' }).warnings, []);
 });
 
+// 「等状态」的步骤：到没到要看锅（水开了没、饺子浮起没、汁收浓没），时间只是参考——自动推进会让人在水没开时就下面条
+test('lintRecipe：等状态的步骤（config.lint.waitStateWords）若到点自动推进 → 告警；只提醒 / advanceOnDone: false 不报', () => {
+  const w = (step) => lintRecipe({ ...CLEAN, steps: [{ action: '蛋打散加盐', tip: '打匀' }, step, { action: '出锅' }] }).warnings.join(' | ');
+  assert.match(w({ action: '两碗水烧开', seconds: 180, tip: '冒大泡' }), /steps\[1\]「两碗水烧开」是等状态的步骤.*advanceOnDone: false/);
+  assert.deepEqual(lintRecipe({ ...CLEAN, steps: [{ action: '蛋打散加盐', tip: '打匀' }, { action: '两碗水烧开', seconds: 180, advanceOnDone: false, tip: '冒大泡' }, { action: '出锅' }] }).warnings, []);
+  // 显式 timers[] 缺省只提醒 → 不报；作者硬写 advanceOnDone: true → 照样报；词出现在 label 里也算
+  assert.deepEqual(lintRecipe({ ...CLEAN, steps: [{ action: '蛋打散加盐', tip: '打匀' }, { action: '加热', timers: [{ seconds: 180, label: '烧开' }], tip: '冒大泡' }, { action: '出锅' }] }).warnings, []);
+  assert.match(w({ action: '加热', timers: [{ seconds: 180, label: '烧开', advanceOnDone: true }], tip: '冒大泡' }), /等状态/);
+  // 固定时长的步骤（炒一分钟、腌十分钟）才是自动推进的用武之地
+  assert.deepEqual(lintRecipe({ ...CLEAN, steps: [{ action: '蛋打散加盐', tip: '打匀' }, { action: '下锅炒一分钟', seconds: 60, tip: '定型就盛' }, { action: '出锅' }] }).warnings, []);
+});
+
 test('lintRecipeList：菜名重复算 error；告警带菜谱 id；内置菜谱全部干净', () => {
   const { errors, warnings } = lintRecipeList([{ ...CLEAN }, { ...CLEAN, id: 'clean-2' }, { ...CLEAN, id: 'no-qa', name: '另一道', qa: [] }]);
   assert.match(errors[0], /name 重复：干净菜/);

@@ -21,8 +21,8 @@ export default {
       tip: '葱段焦黄、不再冒大泡就可以捞出',
     },
     { action: '捞出葱段，热葱油倒进酱汁里', heat: '关火', tip: '热油激出酱香，趁热倒进去搅匀' },
-    { action: '另起一锅，多放些水烧开', seconds: 240, heat: '大火', tip: '水面翻大泡、水声变响就是开了' },
-    { action: '水开下面条，中火煮到浮起', seconds: 180, heat: '中火', tip: '面条浮起、掰开中间没白芯就捞' },
+    { action: '另起一锅，多放些水烧开', seconds: 240, advanceOnDone: false, heat: '大火', tip: '水面翻大泡、水声变响就是开了' },
+    { action: '水开下面条，中火煮到浮起', seconds: 180, advanceOnDone: false, heat: '中火', tip: '面条浮起、掰开中间没白芯就捞' },
     { action: '面条捞出沥干，倒进酱汁拌匀', heat: '关火', tip: '趁热拌，面条凉了容易坨' },
   ],
   qa: [

@@ -29,7 +29,7 @@ export default {
     { action: '热锅倒油，下肉丝滑散炒至变白盛出', seconds: 90, heat: '中火', tip: '肉丝完全变白、掰开一根没有粉色就熟' },
     { action: '补少许油，下豆瓣酱、姜蒜末炒香', seconds: 30, heat: '小火', tip: '闻到酱香、油变红就好，别炒糊发苦' },
     { action: '下青笋丝、木耳丝翻炒', seconds: 60, heat: '大火', tip: '青笋丝变透亮、闻到香味就差不多了' },
-    { action: '倒回肉丝，淋鱼香汁翻炒收汁', seconds: 30, heat: '大火', tip: '汁变亮、能挂在肉丝上就出锅' },
+    { action: '倒回肉丝，淋鱼香汁翻炒收汁', seconds: 30, advanceOnDone: false, heat: '大火', tip: '汁变亮、能挂在肉丝上就出锅' },
     { action: '关火装盘', heat: '关火', tip: '汁别收太干，留一点拌饭' },
   ],
   qa: [
