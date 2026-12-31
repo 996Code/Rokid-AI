@@ -125,3 +125,8 @@ export function matchCommand(rawText) {
 export const HOTWORDS = ['下一步', '上一步', '暂停', '继续', '重复一遍', '问一句', '定时三分钟', '还剩多久', '下一步是什么', '三分', '备注', '自创菜谱', '好了'];
 
 export const COMMAND_EXAMPLES = ['跟做番茄炒蛋', '有什么汤', '自创菜谱'];
+
+// 短的、纯中文、不带疑问词的说法才当成「想做一个库里没有的菜」；其余按问题 / 闲话处理
+export function looksLikeDishName(text) {
+  return /^[\u4e00-\u9fa5]{2,8}$/.test(String(text || '')) && !/吗|呢|怎么|什么|能不能|要不要|多少|几|为什么|如何|没有|不放|可以|不要|不用|帮|请/.test(text);
+}

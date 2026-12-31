@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matchCommand, HOTWORDS } from '../lib/commands.js';
+import { matchCommand, HOTWORDS, looksLikeDishName } from '../lib/commands.js';
 
 test('matchCommand：基础指令与同音/变体容错', () => {
   assert.equal(matchCommand('下一步').id, 'next');
@@ -118,4 +118,15 @@ test('HOTWORDS 覆盖第 2 周的高频说法，且数量克制（热词太多�
     assert.ok(HOTWORDS.includes(word), word);
   }
   assert.ok(HOTWORDS.length <= 20, `当前 ${HOTWORDS.length} 个`);
+});
+
+test('looksLikeDishName：短的纯中文像菜名；带疑问词 / 太长 / 带标点的不像', () => {
+  assert.equal(looksLikeDishName('红烧鱼'), true);
+  assert.equal(looksLikeDishName('梅菜扣肉'), true);
+  assert.equal(looksLikeDishName('番茄炒蛋怎么做'), false);
+  assert.equal(looksLikeDishName('没有生抽'), false);
+  assert.equal(looksLikeDishName('红烧鱼。'), false, '带标点的是一句话');
+  assert.equal(looksLikeDishName('这是一个很长很长的菜名啊'), false);
+  assert.equal(looksLikeDishName(''), false);
+  assert.equal(looksLikeDishName(null), false);
 });

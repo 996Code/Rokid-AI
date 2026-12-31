@@ -35,6 +35,7 @@ export const CONFIG = {
     generateTimeoutMs: 20000,  // 库里没有的菜，用模型整理一份的上限；超时提示换菜
     summarizeTimeoutMs: 5000,  // 出锅一句话小结的上限；超时就不说，出锅不受影响
     dictationTimeoutMs: 12000, // 口述自创菜谱时，每一句（菜名 / 一步做法）的听写窗口——不在灶台前，可以说长句
+    composeTimeoutMs: 40000,   // 口述整理成菜谱的上限（最多两次模型调用）；超时提示稍后再试
   },
 
   // ───────── 播报 ─────────
@@ -91,6 +92,25 @@ export const CONFIG = {
     createDone: '整理好了，{name}，{steps} 步，大约 {minutes}',
     createFailed: '这道菜没整理出来，换个菜吧',
     createWhileCooking: '做完这道菜再记新菜谱',
+    // ── 口述自创菜谱（不在灶台前的长对话）──
+    authorName: '新菜谱，先说菜名',
+    authorNameTaken: '已经有这道菜了，换个名字',
+    authorStart: '好，{name}。说第一步，每说完一步我应一声，都说完了说「好了」',
+    authorStepAck: '第 {n} 步',
+    authorNeedMore: '至少说两步，接着说',
+    authorMissed: '没听到，再说一遍',
+    authorComposing: '记下了 {n} 步，整理一下，稍等',
+    authorDone: '整理好了，{name}，{steps} 步，大约 {minutes}。说「跟做{name}」开始',
+    authorPlain: '{name}先按你说的原话记下了，{steps} 步，不计时。说「跟做{name}」开始',
+    authorFailed: '没记下来，稍后再试',
+    authorCancelled: '好，不记了',
+    // ── 主页 ──
+    homeCategory: '{tag}有这些：{names}。说菜名就开始',
+    homeCategoryEmpty: '{tag}暂时没有菜，说「有什么菜」看全部',
+    homeMisheard: '没听清，说菜名，或者说「有什么汤」',
+    homeDeleteAsk: '自创菜谱要说「确认删除」才会删',
+    homeDeleted: '已删除{name}',
+    homeNotCustom: '内置菜谱不能删',
   },
 };
 

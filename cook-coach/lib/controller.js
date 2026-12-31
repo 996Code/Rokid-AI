@@ -5,7 +5,7 @@
 // 计时器语义：以 endsAt 墙钟时间戳为准，setTimer 只是「到点唤醒」的手段——页面不可见时清掉句柄、回来按真实时间重挂，
 // 炉子不会因为你看了别处而停；只有用户主动「暂停」才平移 endsAt。
 import { builtinRecipes, timersOf, stepSpeech, matchDish, newIngredientsNext, totalSeconds } from './recipes.js';
-import { matchCommand, HOTWORDS } from './commands.js';
+import { matchCommand, HOTWORDS, looksLikeDishName } from './commands.js';
 import { loadStats, saveStats, recordCompletion, weekCountOf, annotateLast, recipeMemo } from './stats.js';
 import { formatClock, speakDuration, speakMinutes } from './util.js';
 import { setTimer as platformSetTimer, clearTimer as platformClearTimer } from './timers.js';
@@ -58,10 +58,6 @@ export function initialView() {
     creating: false,
   };
 }
-
-// 短的、纯中文、不带疑问词的说法才当成「想做一个库里没有的菜」；其余按问题处理
-const DISH_NAME_RE = /^[\u4e00-\u9fa5]{2,8}$/;
-const QUESTION_MARK_RE = /吗|呢|怎么|什么|能不能|要不要|多少|几|为什么|如何|没有|不放|可以|不要|不用|帮|请/;
 
 /**
  * @param {object} deps
@@ -735,7 +731,7 @@ export function createController(deps) {
       return;
     }
     // 短的、纯中文、不带疑问词 → 想做一道库里没有的菜；否则当成问题问模型
-    if (DISH_NAME_RE.test(heard) && !QUESTION_MARK_RE.test(heard)) {
+    if (looksLikeDishName(heard)) {
       cookDish(heard);
       return;
     }

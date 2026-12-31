@@ -72,6 +72,7 @@ export default {
     </view>
 
     <view class="divider"></view>
+    <text class="memo" ink:if="{{memo}}">上次备注：{{memo}}</text>
 
     <view class="body">
       <view class="step" ink:if="{{phase == 'cooking' || phase == 'paused'}}">
@@ -79,6 +80,7 @@ export default {
           <text class="label">第 {{stepIndex + 1}} 步</text>
           <text class="chip" ink:if="{{heat}}">{{heat}}</text>
           <text class="chip chip-paused" ink:if="{{phase == 'paused'}}">‖ 已暂停</text>
+          <text class="chip chip-paused" ink:if="{{creating}}">整理菜谱中</text>
         </view>
         <text class="display">{{stepText}}</text>
         <text class="body-sm tip" ink:if="{{tip}}">{{tip}}</text>
@@ -106,6 +108,7 @@ export default {
       <view class="done" ink:if="{{phase == 'finished'}}">
         <text class="display">✓ 出锅啦</text>
         <text class="body-sm">装盘开吃 · 本周第 {{weekCount}} 次下厨</text>
+        <text class="body-sm" ink:if="{{score}}">记下了：{{score}} 分</text>
       </view>
     </view>
 
@@ -166,7 +169,15 @@ export default {
 .divider {
   height: 1px;
   background-color: var(--c-24);
-  margin: 8px 0 12px;
+  margin: 8px 0 8px;
+}
+
+/* 复做记忆：上次做完留的调整，整轮跟做都看得到 */
+.memo {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--c-48);
+  margin-bottom: 4px;
 }
 
 .body {
