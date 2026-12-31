@@ -4,10 +4,10 @@
 // 平台能力（播报、识别、存储、导航、定时器、时钟）全部通过 deps 注入，便于在 Node 中用假实现跑全流程。
 // 计时器语义：以 endsAt 墙钟时间戳为准，setTimer 只是「到点唤醒」的手段——页面不可见时清掉句柄、回来按真实时间重挂，
 // 炉子不会因为你看了别处而停；只有用户主动「暂停」才平移 endsAt。
-import { builtinRecipes, timersOf, stepSpeech, matchDish } from './recipes.js';
+import { builtinRecipes, timersOf, stepSpeech, matchDish, newIngredientsNext, totalSeconds } from './recipes.js';
 import { matchCommand, HOTWORDS } from './commands.js';
-import { loadStats, saveStats, recordCompletion, weekCountOf } from './stats.js';
-import { formatClock } from './util.js';
+import { loadStats, saveStats, recordCompletion, weekCountOf, annotateLast, recipeMemo } from './stats.js';
+import { formatClock, speakDuration, speakMinutes } from './util.js';
 import { setTimer as platformSetTimer, clearTimer as platformClearTimer } from './timers.js';
 import { CONFIG, fill } from '../data/config.js';
 
@@ -19,6 +19,8 @@ export const LISTEN_GUARD_MS = CONFIG.voice.listenGuardMs;
 export const GESTURE_DEBOUNCE_MS = CONFIG.gesture.debounceMs;
 export const MIN_GESTURE_CONFIDENCE = CONFIG.gesture.minConfidence;
 export const ASK_TIMEOUT_MS = CONFIG.voice.askTimeoutMs;
+export const GENERATE_TIMEOUT_MS = CONFIG.voice.generateTimeoutMs;
+export const SUMMARY_TIMEOUT_MS = CONFIG.voice.summarizeTimeoutMs;
 export const MAX_FREE_TIMER_MINUTES = CONFIG.timer.maxFreeMinutes;
 export const FINISH_TEXT = CONFIG.copy.finish;
 
@@ -49,8 +51,17 @@ export function initialView() {
     cueLen: 0,
     hint: '',
     weekCount: 0,
+    // 复做记忆：上次做完留的备注（开场提醒 + 页面上看得到）；本轮打的分
+    memo: '',
+    score: null,
+    // 库里没有的菜正在用模型整理
+    creating: false,
   };
 }
+
+// 短的、纯中文、不带疑问词的说法才当成「想做一个库里没有的菜」；其余按问题处理
+const DISH_NAME_RE = /^[\u4e00-\u9fa5]{2,8}$/;
+const QUESTION_MARK_RE = /吗|呢|怎么|什么|能不能|要不要|多少|几|为什么|如何|没有|不放|可以|不要|不用|帮|请/;
 
 /**
  * @param {object} deps
@@ -82,8 +93,18 @@ export function createController(deps) {
   let speaker = null;
   let tickHandle = null;
   let lastGestureAt = -Infinity;
+  // 一轮跟做的统计（给出锅一句话小结用）与复做记忆
+  let startedAt = 0;
+  let pauseCount = 0;
+  let awayCount = 0;
+  let pendingNote = '';
+  let recorded = false;
+  // 库里没有的菜正在用模型整理；sessionSeq 用来丢弃「整理期间用户已经换了菜」的迟到结果
+  let creating = false;
+  let sessionSeq = 0;
 
-  const recipeList = () => d.recipes || builtinRecipes();
+  // 菜谱库可以是数组，也可以是「每次取最新」的函数（自创菜谱入库后立刻可见）
+  const recipeList = () => (typeof d.recipes === 'function' ? d.recipes() : d.recipes || builtinRecipes());
 
   // 带超时的 await：用注入的 setTimer / clearTimer，测试里由假时钟驱动（lib/util.js 的 withTimeout 用的是真实定时器）。
   // 传 holder 时把「提前结束」的句柄挂在 holder.release 上，取消监听时能立刻清掉定时器、不留悬挂的 promise
@@ -144,10 +165,11 @@ export function createController(deps) {
   function renderHint() {
     let hint;
     if (state.phase === PHASES.PAUSED) hint = '已暂停 · 点头或说「继续」';
-    else if (state.phase === PHASES.FINISHED) hint = '点头回主页 · 摇头回看最后一步';
-    else if (listening) hint = '在听 · 说指令或菜名';
+    else if (state.phase === PHASES.FINISHED) hint = '说「三分」打分 · 说「备注少盐」留调整 · 点头回主页';
+    else if (state.creating) hint = '正在整理菜谱 · 计时照常';
+    else if (listening) hint = '在听 · 说指令、菜名或直接提问';
     else if (state.isLast) hint = '点头出锅 · 摇头上一步';
-    else hint = '点头下一步 · 摇头上一步 · 可说「暂停」「定时三分钟」';
+    else hint = '点头下一步 · 摇头上一步 · 可说「暂停」「还剩多久」';
     set({ hint });
   }
 
@@ -218,6 +240,7 @@ export function createController(deps) {
       say(`${t.label}${CONFIG.copy.timeUp}`);
     } else {
       const here = t.stepIndex === state.stepIndex;
+      if (!here) awayCount += 1;
       const remind = t.remind || (t.label ? `${t.label}${CONFIG.copy.timeUp}` : CONFIG.copy.timeUp);
       // 用户已翻去别的步骤：只报第几步到点，不拉回（长炖煮不阻塞浏览）
       say(here ? remind : fill(CONFIG.copy.stepTimeUp, { step: t.stepIndex + 1, remind }));
@@ -286,6 +309,11 @@ export function createController(deps) {
       isLast: index === steps.length - 1,
     });
     say(stepSpeech(step, index, steps.length));
+    // 灶台前手忙：下一步第一次用到的主料，现在就提一句，别等到要下锅才发现没切
+    if (CONFIG.step.announceNextIngredients) {
+      const names = newIngredientsNext(recipe, index);
+      if (names.length) say(fill(CONFIG.copy.prepNext, { names: names.join('、') }));
+    }
     armStepTimers(index);
     startTick();
     renderTimers();
@@ -297,11 +325,23 @@ export function createController(deps) {
     const target = list.find((r) => r.id === recipeId) || list[0];
     if (!target) return false;
     stopAll();
+    sessionSeq += 1;
     recipe = target;
     pausedAt = null;
-    set({ recipeId: recipe.id, recipeName: recipe.name, stepCount: recipe.steps.length, sentence: '', cueStart: 0, cueLen: 0, heard: '' });
+    startedAt = now();
+    pauseCount = 0;
+    awayCount = 0;
+    pendingNote = '';
+    recorded = false;
+    const memo = recipeMemo(loadStats(d.storage), recipe.id);
+    set({
+      recipeId: recipe.id, recipeName: recipe.name, stepCount: recipe.steps.length, sentence: '', cueStart: 0, cueLen: 0, heard: '',
+      memo: memo.note, score: null,
+    });
     refreshWeekCount();
     set({ phase: PHASES.COOKING });
+    // 复做记忆：上次留的调整，开火前提一句
+    if (memo.note) say(fill(CONFIG.copy.memo, { note: memo.note }));
     enterStep(0);
     return true;
   }
@@ -346,13 +386,44 @@ export function createController(deps) {
     }
     stopTick();
     say(FINISH_TEXT);
-    const stats = recordCompletion(loadStats(d.storage), { recipeId: recipe.id, at: now() });
+    // 出锅只记一次：「回看最后一步」之后再出锅不重复计数
+    let stats = loadStats(d.storage);
+    if (!recorded) {
+      stats = recordCompletion(stats, { recipeId: recipe.id, at: now() });
+      recorded = true;
+    }
+    // 跟做中随口说的「下次少放盐」：写进这一笔
+    if (pendingNote) {
+      stats = annotateLast(stats, { recipeId: recipe.id, note: pendingNote });
+      set({ memo: pendingNote });
+      pendingNote = '';
+    }
     saveStats(stats, d.storage);
     set({ weekCount: stats.weekCount });
     renderTimers();
     renderHint();
     startTick();
+    speakSummary();
     return true;
+  }
+
+  // 出锅一句话小结：有模型、5 秒内回来、用户还在出锅页 → 补一句；否则什么都不发生
+  function speakSummary() {
+    if (typeof d.summarize !== 'function' || !recipe) return;
+    const seq = sessionSeq;
+    const context = {
+      name: recipe.name,
+      minutes: Math.floor((now() - startedAt) / 60000),
+      plannedMinutes: Math.round(totalSeconds(recipe) / 60),
+      pauses: pauseCount,
+      awayCount,
+      note: state.memo,
+    };
+    timeoutAfter(Promise.resolve().then(() => d.summarize(context)), SUMMARY_TIMEOUT_MS, () => new Error('summarize timeout'))
+      .then((line) => {
+        if (line && seq === sessionSeq && state.phase === PHASES.FINISHED) say(line);
+      })
+      .catch((error) => console.warn('[cc] summarize skipped', error));
   }
 
   // 完成后摇头 / 上一步：回到最后一步再看一眼
@@ -374,6 +445,7 @@ export function createController(deps) {
   function pause() {
     if (state.phase !== PHASES.COOKING || pausedAt !== null) return false;
     pausedAt = now();
+    pauseCount += 1;
     for (const t of timers.values()) {
       if (t.done || t.startedAt === null) continue;
       dropHandle(t);
@@ -468,6 +540,7 @@ export function createController(deps) {
 
   // 模型不可用 / 超时 / 出错 → 降级读当前步骤要点，跟做不受影响
   async function askQuestion(question) {
+    if (!recipe) return;
     if (typeof d.ask === 'function') {
       try {
         const answer = await timeoutAfter(
@@ -488,6 +561,94 @@ export function createController(deps) {
     if (state.tip) say(state.tip);
   }
 
+  // 「还剩多久」：只报当前步骤的计时器和自由计时器，别的步骤的不掺和
+  function speakRemaining() {
+    if (!recipe || state.phase === PHASES.FINISHED) return;
+    const parts = [];
+    for (const t of timers.values()) {
+      if (t.done) continue;
+      const time = speakDuration(remainingOf(t));
+      if (t.stepIndex < 0) parts.push(fill(CONFIG.copy.remainingLabeled, { label: '定时', time }));
+      else if (t.stepIndex === state.stepIndex) parts.push(t.label ? fill(CONFIG.copy.remainingLabeled, { label: t.label, time }) : fill(CONFIG.copy.remaining, { time }));
+    }
+    say(parts.length ? parts.join('，') : CONFIG.copy.remainingNone);
+  }
+
+  // 「下一步是什么」：只预告，不推进
+  function previewNext() {
+    if (!recipe || state.phase === PHASES.FINISHED || state.isLast) {
+      say(CONFIG.copy.previewLast);
+      return;
+    }
+    say(fill(CONFIG.copy.previewNext, { action: recipe.steps[state.stepIndex + 1].action }));
+  }
+
+  // 出锅后打分 1–3 分，写进刚做完的那一笔
+  function rate(score) {
+    if (state.phase !== PHASES.FINISHED) {
+      say(CONFIG.copy.rateTooEarly);
+      return;
+    }
+    saveStats(annotateLast(loadStats(d.storage), { recipeId: recipe.id, rating: score }), d.storage);
+    set({ score });
+    say(fill(CONFIG.copy.rated, { score }));
+  }
+
+  // 「下次少放盐」：出锅后说的直接写；跟做中说的先记着，出锅时写进这一笔
+  function takeNote(text) {
+    if (!recipe || state.phase === PHASES.IDLE) return;
+    if (state.phase === PHASES.FINISHED) {
+      saveStats(annotateLast(loadStats(d.storage), { recipeId: recipe.id, note: text }), d.storage);
+      set({ memo: text });
+    } else {
+      pendingNote = text;
+    }
+    say(CONFIG.copy.noted);
+  }
+
+  // 说一道菜：库里有就切过去；库里没有就用模型整理一份（入库后与内置菜谱等价），整理失败提示换菜
+  async function cookDish(name) {
+    const nm = String(name || '').trim();
+    const dish = matchDish(nm, recipeList());
+    if (dish) {
+      if (recipe && dish.id === recipe.id) say(fill(CONFIG.copy.alreadyCooking, { name: dish.name }));
+      else load(dish.id);
+      return;
+    }
+    if (typeof d.createRecipe !== 'function') {
+      say(fill(CONFIG.copy.dishUnknown, { name: nm }));
+      return;
+    }
+    if (creating) {
+      say(CONFIG.copy.createBusy);
+      return;
+    }
+    creating = true;
+    set({ creating: true });
+    renderHint();
+    say(fill(CONFIG.copy.createStart, { name: nm }));
+    const seq = sessionSeq;
+    try {
+      const created = await timeoutAfter(
+        Promise.resolve().then(() => d.createRecipe(nm)),
+        GENERATE_TIMEOUT_MS,
+        () => new Error('create timeout'),
+      );
+      if (!created) throw new Error('no recipe');
+      // 页面已不可见，或整理期间用户已经换了菜：菜谱入库就好，不再抢着开播
+      if (hidden || seq !== sessionSeq) return;
+      say(fill(CONFIG.copy.createDone, { name: created.name, steps: created.steps.length, minutes: speakMinutes(created.minutes) }));
+      load(created.id);
+    } catch (error) {
+      console.warn('[cc] create recipe failed', error);
+      if (!hidden) say(CONFIG.copy.createFailed);
+    } finally {
+      creating = false;
+      set({ creating: false });
+      renderHint();
+    }
+  }
+
   function runCommand(command) {
     switch (command.id) {
       case 'next': next(); break;
@@ -497,7 +658,14 @@ export function createController(deps) {
       case 'repeat': repeat(); break;
       case 'timer': if (!addTimer(command.minutes)) say(fill(CONFIG.copy.timerTooLong, { hours: MAX_FREE_TIMER_MINUTES / 60 })); break;
       case 'ask': askQuestion(command.text); break;
-      default: break;
+      case 'jump': jump(command.step - 1); break;
+      case 'remaining': speakRemaining(); break;
+      case 'preview': previewNext(); break;
+      case 'rate': rate(command.score); break;
+      case 'note': takeNote(command.text); break;
+      case 'cook': cookDish(command.name); break;
+      case 'create': say(CONFIG.copy.createWhileCooking); break;
+      default: break; // done / cancel / delete / category 属于主页与自创菜谱流程，跟做页不处理也不重复步骤
     }
   }
 
@@ -519,7 +687,7 @@ export function createController(deps) {
     return true;
   }
 
-  // 唤醒 → 听一句 → 指令 → 菜名 → 都没命中就重复当前步骤。监听期间计时器照跑
+  // 唤醒 → 听一句 → 意图（指令 / 菜名 / 问题）→ 分发。监听期间计时器照跑
   async function handleVoiceCommand() {
     if (!d.asrAvailable()) {
       repeat();
@@ -559,10 +727,20 @@ export function createController(deps) {
       runCommand(command);
       return;
     }
+    // 光说菜名（或菜名前带两个字的口头语，如「跟做紫菜蛋花汤」已由意图接住）= 切菜；再长的就不算菜名了
     const dish = matchDish(heard, recipeList());
-    if (dish) {
+    if (dish && (heard === dish.name || heard.length <= dish.name.length + 2)) {
       if (recipe && dish.id === recipe.id) say(fill(CONFIG.copy.alreadyCooking, { name: dish.name }));
       else load(dish.id);
+      return;
+    }
+    // 短的、纯中文、不带疑问词 → 想做一道库里没有的菜；否则当成问题问模型
+    if (DISH_NAME_RE.test(heard) && !QUESTION_MARK_RE.test(heard)) {
+      cookDish(heard);
+      return;
+    }
+    if (heard.length >= 4) {
+      askQuestion(heard);
       return;
     }
     repeat();

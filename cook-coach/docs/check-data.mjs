@@ -1,17 +1,43 @@
-// 菜谱数据体检：npm run data:check [-- --strict]
+// 菜谱数据体检：npm run data:check [-- --strict] [-- --only <id>]
 //   1) schema 校验（运行时也会跑，坏数据直接起不来）
 //   2) 内容 lint：有计时没写怎么判断到位、食材列了没用到、总时长盖不住计时、字数超限、标签不在词表……
 //   3) 清单核对：data/recipes/ 下每个菜谱文件都要在 index.js 登记
 // 输出汇总表 + 逐条告警。error 退出码 1；--strict 下 warning 也算失败（50 道菜齐了之后开）。
+// --only <id>：只体检 data/recipes/<id>.js 这一个文件（不查清单）——加菜时先查这一道，再登记。
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { RECIPES } from '../data/recipes/index.js';
 import { CONFIG } from '../data/config.js';
-import { lintRecipeList, totalSeconds, timersOf } from '../lib/recipes.js';
+import { lintRecipe, lintRecipeList, totalSeconds, timersOf } from '../lib/recipes.js';
 
-const strict = process.argv.includes('--strict');
 const dataDir = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'data', 'recipes');
+const argv = process.argv.slice(2);
+
+// ───────── 单文件模式：--only <id> ─────────
+const onlyAt = argv.indexOf('--only');
+if (onlyAt >= 0) {
+  const id = argv[onlyAt + 1];
+  if (!id || !/^[a-z0-9-]+$/.test(id)) {
+    console.error('用法：npm run data:check -- --only <菜谱 id>，例如 --only mapo-tofu');
+    process.exit(2);
+  }
+  let recipe;
+  try {
+    recipe = (await import(pathToFileURL(join(dataDir, `${id}.js`)).href)).default;
+  } catch (error) {
+    console.error(`读不到 data/recipes/${id}.js：${error.message}`);
+    process.exit(2);
+  }
+  const { errors, warnings } = lintRecipe(recipe);
+  console.log(`${recipe.name}（${id}）· ${recipe.minutes} 分钟 · ${recipe.steps.length} 步 · 计时 ${Math.round(totalSeconds(recipe) / 60)} 分钟 · 食材 ${recipe.ingredients.length} 种 · qa ${(recipe.qa || []).length}`);
+  for (const w of warnings) console.log(`  告警：${w}`);
+  for (const e of errors) console.error(`  错误：${e}`);
+  console.log(errors.length ? `\n失败：${errors.length} error，${warnings.length} warning` : `\n通过：0 error，${warnings.length} warning`);
+  process.exit(errors.length || (argv.includes('--strict') && warnings.length) ? 1 : 0);
+}
+
+const strict = argv.includes('--strict');
 
 // 3) 清单核对
 const files = readdirSync(dataDir).filter((f) => f.endsWith('.js') && f !== 'index.js' && !f.startsWith('_'));

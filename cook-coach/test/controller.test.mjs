@@ -2,11 +2,12 @@
 // 跑通「进入步骤 → 朗读 → 挂计时器 → 到点提醒 / 自动推进 → 暂停恢复 → 免手语音 / 手势 → 出锅写记录」。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createController, PHASES, initialView, TICK_MS, GESTURE_DEBOUNCE_MS, LISTEN_TIMEOUT_MS, LISTEN_GUARD_MS, ASK_TIMEOUT_MS, FINISH_TEXT } from '../lib/controller.js';
+import { createController, PHASES, initialView, TICK_MS, GESTURE_DEBOUNCE_MS, LISTEN_TIMEOUT_MS, LISTEN_GUARD_MS, ASK_TIMEOUT_MS, GENERATE_TIMEOUT_MS, SUMMARY_TIMEOUT_MS, FINISH_TEXT } from '../lib/controller.js';
 import { builtinRecipes, stepSpeech } from '../lib/recipes.js';
 import { HOTWORDS } from '../lib/commands.js';
 import { loadStats } from '../lib/stats.js';
 import { extractSentences } from '../lib/tts.js';
+import { CONFIG } from '../data/config.js';
 
 const flush = () => new Promise((r) => setImmediate(r));
 const T0 = new Date(2027, 0, 4, 18, 0).getTime(); // 2027-01-04 周一 → 2027-W01
@@ -52,7 +53,7 @@ function memoryStorage() {
 
 // 假平台：每个能力都记录调用，行为由 opts 控制
 function makePlatform(clock, opts = {}) {
-  const log = { speak: [], listen: [], nav: [], ask: [] };
+  const log = { speak: [], listen: [], nav: [], ask: [], create: [], summarize: [] };
   const speakers = [];
   const platform = {
     recipes: opts.recipes,
@@ -86,6 +87,8 @@ function makePlatform(clock, opts = {}) {
     },
     asrAvailable: () => opts.asrAvailable ?? true,
     ask: opts.ask,
+    createRecipe: opts.createRecipe ? async (name) => { log.create.push(name); return opts.createRecipe(name); } : undefined,
+    summarize: opts.summarize ? async (ctx) => { log.summarize.push(ctx); return opts.summarize(ctx); } : undefined,
     navigate: { home: async () => { log.nav.push('home'); } },
   };
   return { platform, log, speakers };
@@ -106,7 +109,7 @@ const speechOf = (recipe) => recipe.steps.flatMap((s, i) => extractSentences(ste
 test('initialView：字段齐全、phase idle；load 前 next/pause/手势都是空操作', () => {
   const view = initialView();
   assert.equal(view.phase, PHASES.IDLE);
-  for (const key of ['recipeId', 'recipeName', 'stepIndex', 'stepCount', 'stepText', 'stepNo', 'heat', 'tip', 'timers', 'others', 'free', 'listening', 'heard', 'sentence', 'cueStart', 'cueLen', 'hint', 'weekCount']) {
+  for (const key of ['recipeId', 'recipeName', 'stepIndex', 'stepCount', 'stepText', 'stepNo', 'heat', 'tip', 'timers', 'others', 'free', 'listening', 'heard', 'sentence', 'cueStart', 'cueLen', 'hint', 'weekCount', 'memo', 'score', 'creating']) {
     assert.ok(key in view, key);
   }
   const { controller, view: v, log } = makeCook();
@@ -377,7 +380,7 @@ test('语音：唤醒 → 监听（带热词）→ 分发各指令；未命中 �
   assert.equal(view.free.remain, '1:00', '定时 1 分钟');
   const m = log.speak.length;
   await controller.voiceWakeup(); await flush();
-  assert.deepEqual(log.speak.slice(m), ['第 2 步，热锅倒油，倒入蛋液，大火。', '油面微微起波纹就倒蛋液。'], '没说指令 → 重复当前步骤');
+  assert.deepEqual(log.speak.slice(m), ['先看步骤要点。', '油面微微起波纹就倒蛋液。'], '不是指令、也不是菜名的长句 → 当问题问（无模型时降级读要点）');
   assert.equal(view.heard, '随便说点什么');
   assert.equal(log.listen.length, 6);
 });
@@ -562,6 +565,256 @@ test('语音：ASR 挂起不响应时，超过保护时限自动解除「在听�
   assert.equal(view.listening, false);
   assert.equal(view.stepIndex, 0, '第 1 步的上一步是空操作，但结果被正常处理了');
   assert.equal(view.heard, '上一步');
+});
+
+// ───────── 第 2 周：自然语言路由 / 复做记忆 / 备料提醒 / 自创菜谱 / 一句话小结 ─────────
+
+const MEICAI = {
+  id: 'c-mckr', name: '梅菜扣肉', tags: ['家常'], minutes: 60,
+  ingredients: [{ name: '五花肉', amount: '500 克' }],
+  steps: [
+    { action: '五花肉切块，冷水下锅焯水', tip: '煮出浮沫就捞出来' },
+    { action: '煸炒到微焦，加酱油和水', heat: '中火' },
+    { action: '小火炖', heat: '小火', timers: [{ label: '炖好', seconds: 1800, remind: '该收汁了' }], tip: '汤剩三分之一' },
+    { action: '大火收汁出锅', heat: '大火' },
+  ],
+  qa: [],
+};
+
+test('自然语言路由：问句 → 问一句；短的像菜名但库里没有 → 提示；带引导词的菜名 → 走切菜', async () => {
+  const scripted = ['番茄炒蛋怎么做', '梅菜扣肉', '没有生抽', '呃'];
+  const { controller, view, log } = makeCook({ listen: (n) => scripted[n - 1] });
+  controller.load('tomato-egg');
+  let n = log.speak.length;
+  await controller.voiceWakeup(); await flush();
+  assert.deepEqual(log.speak.slice(n), ['先看步骤要点。', '蛋液打匀起小泡更蓬松。'], '问句（不是指令、不是菜名）→ 当问题问，无模型降级读要点');
+  n = log.speak.length;
+  await controller.voiceWakeup(); await flush();
+  assert.deepEqual(log.speak.slice(n), ['菜谱库里没有梅菜扣肉。'], '短的、像菜名、库里没有、又没有模型 → 提示');
+  n = log.speak.length;
+  await controller.voiceWakeup(); await flush();
+  assert.deepEqual(log.speak.slice(n), ['先看步骤要点。', '蛋液打匀起小泡更蓬松。'], '「没有生抽」不像菜名 → 当问题问');
+  n = log.speak.length;
+  await controller.voiceWakeup(); await flush();
+  assert.deepEqual(log.speak.slice(n), ['第 1 步，番茄切块，鸡蛋加少许盐打散。', '蛋液打匀起小泡更蓬松。'], '太短的闲话 → 重复当前步骤');
+  assert.equal(view.recipeId, 'tomato-egg');
+  assert.equal(view.phase, PHASES.COOKIE ?? PHASES.COOKING);
+});
+
+test('库里没有的菜：「跟做梅菜扣肉」→ 用 createRecipe 整理 → 入库后立刻可跟做；整理失败 / 超时 → 提示换菜；期间计时照跑、不重复整理', async () => {
+  let library = builtinRecipes();
+  let release = null;
+  const calls = [];
+  const ok = makeCook({
+    recipes: () => library,
+    createRecipe: (name) => { calls.push(name); return new Promise((r) => { release = r; }); },
+    listen: (n) => ['跟做梅菜扣肉', '跟做梅菜扣肉', '再来一份梅菜扣肉'][n - 1],
+  });
+  const { controller, view, log, clock } = ok;
+  controller.load('tomato-egg');
+  controller.next(); // 第 2 步带 10 秒计时
+  const n = log.speak.length;
+  controller.voiceWakeup();
+  await flush(); await flush();
+  assert.deepEqual(log.speak.slice(n), ['菜谱库里没有梅菜扣肉，按家常做法整理一份，稍等。']);
+  assert.equal(view.creating, true);
+  assert.deepEqual(calls, ['梅菜扣肉']);
+  // 整理中再次说同一道：不重复整理
+  const m = log.speak.length;
+  controller.voiceWakeup();
+  await flush(); await flush();
+  assert.deepEqual(log.speak.slice(m), ['正在整理，稍等。']);
+  assert.deepEqual(calls, ['梅菜扣肉']);
+  assert.equal(view.creating, true, '第二次唤醒不打断进行中的整理');
+  // 计时照跑：10 秒到点自动推进
+  await clock.advance(10_000);
+  assert.equal(view.stepIndex, 2, '整理期间到点照常自动推进');
+  // 整理完成：先说「整理好了」，再进第 1 步
+  library = [...builtinRecipes(), MEICAI];
+  release(MEICAI);
+  await flush(); await flush(); await flush();
+  assert.equal(view.creating, false);
+  assert.equal(view.recipeId, 'c-mckr');
+  assert.equal(view.recipeName, '梅菜扣肉');
+  assert.equal(view.stepIndex, 0);
+  assert.equal(view.phase, PHASES.COOKING);
+  assert.equal(log.speak.at(-3), '整理好了，梅菜扣肉，4 步，大约 1 小时。');
+  assert.equal(log.speak.at(-2), '第 1 步，五花肉切块，冷水下锅焯水。');
+
+  // 整理失败：提示换菜，跟做不受影响
+  const bad = makeCook({ createRecipe: async () => null, listen: () => '跟做梅菜扣肉' });
+  bad.controller.load('tomato-egg');
+  const k = bad.log.speak.length;
+  await bad.controller.voiceWakeup(); await flush(); await flush();
+  assert.deepEqual(bad.log.speak.slice(k), ['菜谱库里没有梅菜扣肉，按家常做法整理一份，稍等。', '这道菜没整理出来，换个菜吧。']);
+  assert.equal(bad.view.creating, false);
+  assert.equal(bad.view.recipeId, 'tomato-egg');
+  assert.equal(bad.view.phase, PHASES.COOKING);
+
+  // 整理挂起：20 秒后放弃，不留句柄
+  const slow = makeCook({ createRecipe: () => new Promise(() => {}), listen: () => '跟做梅菜扣肉' });
+  slow.controller.load('tomato-egg');
+  const j = slow.log.speak.length;
+  await slow.controller.voiceWakeup(); await flush(); await flush();
+  assert.equal(slow.view.creating, true);
+  await slow.clock.advance(GENERATE_TIMEOUT_MS);
+  assert.deepEqual(slow.log.speak.slice(j), ['菜谱库里没有梅菜扣肉，按家常做法整理一份，稍等。', '这道菜没整理出来，换个菜吧。']);
+  assert.equal(slow.view.creating, false);
+  assert.equal(slow.clock.pendingCount, 0);
+});
+
+test('出锅后：打分 / 备注 → 写进 cc.stats.v1 最新一笔；再做同一道菜 → 开场提醒上次备注；跟做中先说的备注出锅时一并记下', async () => {
+  const scripted = ['三分', '备注少放盐', '两分'];
+  const { controller, view, platform, log } = makeCook({ listen: (n) => scripted[n - 1] });
+  controller.load('tomato-egg');
+  assert.equal(view.memo, '');
+  controller.jump(5);
+  controller.next();
+  assert.equal(view.phase, PHASES.FINISHED);
+  let n = log.speak.length;
+  await controller.voiceWakeup(); await flush();
+  assert.deepEqual(log.speak.slice(n), ['记下了，3 分。']);
+  assert.equal(view.score, 3);
+  assert.equal(loadStats(platform.storage).history[0].rating, 3);
+  n = log.speak.length;
+  await controller.voiceWakeup(); await flush();
+  assert.deepEqual(log.speak.slice(n), ['记下了。']);
+  assert.equal(loadStats(platform.storage).history[0].note, '少放盐');
+  // 再打一次分：覆盖
+  await controller.voiceWakeup(); await flush();
+  assert.equal(loadStats(platform.storage).history[0].rating, 2);
+  assert.match(view.hint, /打分/);
+  // 第二次做同一道：开场先提醒上次备注，页面上也看得到
+  n = log.speak.length;
+  controller.load('tomato-egg');
+  assert.equal(log.speak[n], '上次你备注：少放盐。');
+  assert.equal(log.speak[n + 1], '第 1 步，番茄切块，鸡蛋加少许盐打散。');
+  assert.equal(view.memo, '少放盐');
+  assert.equal(view.score, null, '新一轮的打分从空开始');
+
+  // 跟做中说的备注：出锅时写进这一笔
+  const mid = makeCook({ listen: () => '下次少糖' });
+  mid.controller.load('tomato-egg');
+  const k = mid.log.speak.length;
+  await mid.controller.voiceWakeup(); await flush();
+  assert.deepEqual(mid.log.speak.slice(k), ['记下了。']);
+  mid.controller.jump(5);
+  mid.controller.next();
+  assert.equal(loadStats(mid.platform.storage).history[0].note, '少糖');
+
+  // 出锅前打分：提示出锅后再打
+  const early = makeCook({ listen: () => '打三分' });
+  early.controller.load('tomato-egg');
+  const j = early.log.speak.length;
+  await early.controller.voiceWakeup(); await flush();
+  assert.deepEqual(early.log.speak.slice(j), ['出锅以后再打分。']);
+  assert.equal(loadStats(early.platform.storage).total, 0, '没出锅不该写任何记录');
+});
+
+test('备料提醒：下一步第一次用到的主料，进入当前步骤时顺带提醒；调料不提醒；最后一步不提醒；可在 config 关闭', () => {
+  const { controller, view, log } = makeCook();
+  controller.load('seaweed-egg-soup');
+  // 第 1 步：下一步（第 2 步）第一次用到虾皮
+  assert.equal(log.speak.at(-1), '下一步用到虾皮，先备好。');
+  let n = log.speak.length;
+  controller.jump(2); // 第 3 步：下一步第一次用到鸡蛋
+  assert.deepEqual(log.speak.slice(n), ['第 3 步，水开后下紫菜，大火。', '紫菜散开变绿就行。', '下一步用到鸡蛋，先备好。']);
+  n = log.speak.length;
+  controller.jump(3); // 第 4 步：下一步只用到香油 / 盐（调料）→ 不提醒
+  assert.deepEqual(log.speak.slice(n), ['第 4 步，转小火，淋入打散的鸡蛋液，小火。', '蛋液绕圈细线淋入，蛋花更漂亮。']);
+  n = log.speak.length;
+  controller.jump(4); // 最后一步
+  assert.equal(log.speak.slice(n).length, 1);
+  assert.equal(view.stepIndex, 4);
+  // 配置关闭后不再提醒
+  const before = CONFIG.step.announceNextIngredients;
+  CONFIG.step.announceNextIngredients = false;
+  try {
+    const off = makeCook();
+    off.controller.load('seaweed-egg-soup');
+    assert.equal(off.log.speak.at(-1), '去浮尘，汤更清。');
+  } finally {
+    CONFIG.step.announceNextIngredients = before;
+  }
+});
+
+test('跳步 / 还剩多久 / 下一步是什么：眼睛不离锅也能问', async () => {
+  const scripted = ['跳到第三步', '还剩多久', '下一步是什么', '去第 99 步', '还剩多久', '定时两分钟', '还剩多久', '下一步是什么'];
+  const { controller, view, log, clock } = makeCook({ listen: (n) => scripted[n - 1] });
+  controller.load('tomato-egg');
+  let n = log.speak.length;
+  await controller.voiceWakeup(); await flush();
+  assert.equal(view.stepIndex, 2, '跳到第三步');
+  assert.deepEqual(log.speak.slice(n), ['第 3 步，炒鸡蛋至定型盛出，大火。', '八成熟就盛，回锅再熟不显瘦老。']);
+  await clock.advance(20_000);
+  n = log.speak.length;
+  await controller.voiceWakeup(); await flush();
+  assert.deepEqual(log.speak.slice(n), ['还有 40 秒。']);
+  n = log.speak.length;
+  await controller.voiceWakeup(); await flush();
+  assert.deepEqual(log.speak.slice(n), ['下一步，补少许油，下番茄炒出汁。']);
+  await controller.voiceWakeup(); await flush();
+  assert.equal(view.stepIndex, 5, '越界的跳步钳到最后一步');
+  n = log.speak.length;
+  await controller.voiceWakeup(); await flush();
+  assert.deepEqual(log.speak.slice(n), ['这一步没有计时。']);
+  n = log.speak.length;
+  await controller.voiceWakeup(); await flush();
+  assert.deepEqual(log.speak.slice(n), ['好，定时 2 分钟。']);
+  n = log.speak.length;
+  await controller.voiceWakeup(); await flush();
+  assert.deepEqual(log.speak.slice(n), ['定时还有 2 分钟。']);
+  n = log.speak.length;
+  await controller.voiceWakeup(); await flush();
+  assert.deepEqual(log.speak.slice(n), ['这已经是最后一步。']);
+});
+
+test('出锅一句话小结：有 summarize 时在出锅提示后补一句；失败 / 超时 / 没有都不影响出锅；上下文带用时 / 暂停 / 备注', async () => {
+  const ok = makeCook({ summarize: async () => '蛋液嫩度刚好。' });
+  ok.controller.load('tomato-egg');
+  ok.controller.pause();
+  await ok.clock.advance(30_000);
+  ok.controller.resume();
+  await ok.clock.advance(90_000); // 第 1 步没有计时：只是让用时变长
+  ok.controller.jump(5);
+  const n = ok.log.speak.length;
+  ok.controller.next();
+  await flush();
+  assert.equal(ok.view.phase, PHASES.FINISHED);
+  assert.deepEqual(ok.log.speak.slice(n), [`${FINISH_TEXT}。`, '蛋液嫩度刚好。']);
+  const ctx = ok.log.summarize[0];
+  assert.equal(ctx.name, '番茄炒蛋');
+  assert.equal(ctx.plannedMinutes, 3);
+  assert.equal(ctx.minutes, 2, '实际用时按分钟向下取整');
+  assert.equal(ctx.pauses, 1);
+  assert.equal(ctx.awayCount, 0);
+  assert.equal(ctx.note, '');
+
+  const none = makeCook();
+  none.controller.load('tomato-egg');
+  none.controller.jump(5);
+  const k = none.log.speak.length;
+  none.controller.next();
+  assert.deepEqual(none.log.speak.slice(k), [`${FINISH_TEXT}。`]);
+
+  const slow = makeCook({ summarize: () => new Promise(() => {}) });
+  slow.controller.load('tomato-egg');
+  slow.controller.jump(5);
+  const j = slow.log.speak.length;
+  slow.controller.next();
+  await slow.clock.advance(SUMMARY_TIMEOUT_MS);
+  assert.deepEqual(slow.log.speak.slice(j), [`${FINISH_TEXT}。`], '超时就不说');
+  assert.equal(slow.clock.pendingCount, 0);
+  assert.equal(slow.view.phase, PHASES.FINISHED);
+
+  const bad = makeCook({ summarize: async () => { throw new Error('model down'); } });
+  bad.controller.load('tomato-egg');
+  bad.controller.jump(5);
+  const i = bad.log.speak.length;
+  bad.controller.next();
+  await flush();
+  assert.deepEqual(bad.log.speak.slice(i), [`${FINISH_TEXT}。`]);
+  assert.equal(bad.view.weekCount, 1, '出锅记录照常写');
 });
 
 // ───────── 全流程集成 ─────────

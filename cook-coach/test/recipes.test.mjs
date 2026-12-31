@@ -4,7 +4,7 @@ import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   validateRecipe, validateRecipeList, builtinRecipes, matchDish, formatStep, totalSeconds, timersOf, stepSpeech,
-  lintRecipe, lintRecipeList, RECIPE_STORAGE_KEY,
+  lintRecipe, lintRecipeList, newIngredientsNext, RECIPE_STORAGE_KEY,
 } from '../lib/recipes.js';
 import { RECIPES } from '../data/recipes/index.js';
 import { CONFIG, fill } from '../data/config.js';
@@ -154,6 +154,33 @@ test('lintRecipeList：菜名重复算 error；告警带菜谱 id；内置菜谱
   assert.equal(warnings.length, 1);
   // 内置 3 道菜是数据层的样板，必须 0 error 0 warning
   assert.deepEqual(lintRecipeList(RECIPES), { errors: [], warnings: [] });
+});
+
+test('newIngredientsNext：下一步第一次用到、之前任何步骤都没出现过的主料（调料不提醒）；最后一步为空', () => {
+  // 紫菜蛋花汤：鸡蛋第一次出现在第 4 步「淋入打散的鸡蛋液」→ 进入第 3 步时提醒先把蛋打散
+  const soup = builtinRecipes().find((r) => r.id === 'seaweed-egg-soup');
+  assert.deepEqual(newIngredientsNext(soup, 2), ['鸡蛋']);
+  // 第 5 步用到的香油 / 盐是调料，不提醒
+  assert.deepEqual(newIngredientsNext(soup, 3), []);
+  assert.deepEqual(newIngredientsNext(soup, 4), [], '最后一步没有下一步');
+  assert.deepEqual(newIngredientsNext(soup, 0), ['虾皮'], '虾皮第一次出现在第 2 步 → 进入第 1 步时提醒');
+  // 多个新主料一起提醒，顺序按食材表
+  const r = {
+    ingredients: [{ name: '鸡蛋' }, { name: '番茄' }, { name: '葱花' }, { name: '盐' }],
+    steps: [{ action: '烧水' }, { action: '下番茄和葱花，加盐' }, { action: '出锅' }],
+  };
+  assert.deepEqual(newIngredientsNext(r, 0), ['番茄', '葱花']);
+  assert.deepEqual(newIngredientsNext(r, 9), []);
+  assert.deepEqual(newIngredientsNext(null, 0), []);
+});
+
+test('totalSeconds：同一步里并行的多个计时器只取最长的（相加会把 minutes 的下限顶高）', () => {
+  const recipe = { steps: [
+    { action: '炖', timers: [{ label: '翻面', seconds: 120 }, { label: '炖好', seconds: 1800 }] },
+    { action: '炒', seconds: 60 },
+    { action: '切' },
+  ] };
+  assert.equal(totalSeconds(recipe), 1860);
 });
 
 test('data/recipes/：磁盘上的菜谱文件 = RECIPES 里的 id（文件名即 id，一个都不能漏登记 / 多登记）', () => {

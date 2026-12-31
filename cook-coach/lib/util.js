@@ -38,3 +38,22 @@ export function withTimeout(promise, ms, makeError, onLate) {
     );
   });
 }
+
+// 朗读用的时长：45 秒 → '45 秒'；90 秒 → '1 分 30 秒'；125 秒 → '2 分 5 秒'；不足 1 秒 → '不到 1 秒'
+export function speakDuration(ms) {
+  const total = Number.isFinite(ms) ? Math.max(0, Math.round(ms / 1000)) : 0;
+  if (total === 0) return '不到 1 秒';
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  if (m === 0) return `${s} 秒`;
+  return s ? `${m} 分 ${s} 秒` : `${m} 分钟`;
+}
+
+// 朗读用的总时长（分钟）：40 → '40 分钟'；90 → '1 小时 30 分钟'；不足 1 分钟按 1 分钟
+export function speakMinutes(minutes) {
+  const total = Math.max(1, Math.round(Number(minutes) || 0));
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  if (h === 0) return `${m} 分钟`;
+  return m ? `${h} 小时 ${m} 分钟` : `${h} 小时`;
+}

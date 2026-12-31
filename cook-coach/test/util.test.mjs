@@ -1,6 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatClock, withTimeout } from '../lib/util.js';
+import { formatClock, withTimeout, speakDuration, speakMinutes } from '../lib/util.js';
+
+test('speakDuration / speakMinutes：给 TTS 用的口语时长', () => {
+  assert.equal(speakDuration(45_000), '45 秒');
+  assert.equal(speakDuration(90_000), '1 分 30 秒');
+  assert.equal(speakDuration(125_000), '2 分 5 秒');
+  assert.equal(speakDuration(120_000), '2 分钟');
+  assert.equal(speakDuration(300), '不到 1 秒');
+  assert.equal(speakDuration(-5_000), '不到 1 秒');
+  assert.equal(speakDuration(NaN), '不到 1 秒');
+  assert.equal(speakMinutes(40), '40 分钟');
+  assert.equal(speakMinutes(90), '1 小时 30 分钟');
+  assert.equal(speakMinutes(120), '2 小时');
+  assert.equal(speakMinutes(0), '1 分钟');
+  assert.equal(speakMinutes(0.5), '1 分钟');
+});
 
 test('formatClock：毫秒 → m:ss，满一小时 h:mm:ss，负数/非法按 0:00', () => {
   assert.equal(formatClock(0), '0:00');

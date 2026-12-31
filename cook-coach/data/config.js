@@ -8,6 +8,10 @@ export const CONFIG = {
     // false = 到点只提醒，点头 / 说「下一步」才推进。单个步骤可用 advanceOnDone 覆盖。
     advanceOnDone: true,
     tickMs: 1000, // 倒计时刷新间隔
+    // 进入一步时顺带提醒「下一步第一次用到、之前没备过的食材」——灶台前手忙，提前一步知道要备什么。
+    // 调料永远在手边，不提醒（prepIgnore）。真机上觉得啰嗦就把 announceNextIngredients 关掉。
+    announceNextIngredients: true,
+    prepIgnore: ['盐', '糖', '冰糖', '生抽', '老抽', '酱油', '醋', '料酒', '蚝油', '香油', '食用油', '油', '水', '淀粉', '鸡精', '味精', '胡椒粉', '胡椒', '花椒', '八角'],
   },
   timer: {
     maxFreeMinutes: 120, // 「定时 N 分钟」上限
@@ -28,6 +32,9 @@ export const CONFIG = {
     resultGraceMs: 1500,       // 停止录音后给识别出结果留的时间
     hotwordBoost: 5,           // 热词加权（SpeechRecognitionSession.phrases）
     askTimeoutMs: 8000,        // 「问一句」超过这个时间就降级读要点
+    generateTimeoutMs: 20000,  // 库里没有的菜，用模型整理一份的上限；超时提示换菜
+    summarizeTimeoutMs: 5000,  // 出锅一句话小结的上限；超时就不说，出锅不受影响
+    dictationTimeoutMs: 12000, // 口述自创菜谱时，每一句（菜名 / 一步做法）的听写窗口——不在灶台前，可以说长句
   },
 
   // ───────── 播报 ─────────
@@ -40,6 +47,9 @@ export const CONFIG = {
   stats: {
     maxHistory: 200,
   },
+  library: {
+    maxCustom: 100, // 用户自创菜谱上限（cc.recipes.v1）
+  },
 
   // ───────── 菜谱内容 ─────────
   recipeTags: ['快手', '家常', '汤', '素菜', '荤菜', '主食', '早餐', '凉菜', '甜品'],
@@ -47,6 +57,7 @@ export const CONFIG = {
     actionMaxChars: 26, // 单绿屏 22px 大字一行约 20 字，超过会折行
     tipMaxChars: 40,    // 要点要朗读，别写长句
     remindMaxChars: 12, // 到点提醒语
+    noteMaxChars: 30,   // 出锅后的语音备注
     minSteps: 3,
     maxSteps: 12,
   },
@@ -63,6 +74,23 @@ export const CONFIG = {
     timerTooLong: '最多定时 {hours} 小时',
     alreadyCooking: '正在做{name}',
     askFallback: '先看步骤要点',
+    // ── 第 2 周：自然语言 / 复做记忆 / 备料提醒 / 自创菜谱 ──
+    prepNext: '下一步用到{names}，先备好',
+    remaining: '还有 {time}',
+    remainingLabeled: '{label}还有 {time}',
+    remainingNone: '这一步没有计时',
+    previewNext: '下一步，{action}',
+    previewLast: '这已经是最后一步',
+    memo: '上次你备注：{note}',
+    rated: '记下了，{score} 分',
+    rateTooEarly: '出锅以后再打分',
+    noted: '记下了',
+    dishUnknown: '菜谱库里没有{name}',
+    createStart: '菜谱库里没有{name}，按家常做法整理一份，稍等',
+    createBusy: '正在整理，稍等',
+    createDone: '整理好了，{name}，{steps} 步，大约 {minutes}',
+    createFailed: '这道菜没整理出来，换个菜吧',
+    createWhileCooking: '做完这道菜再记新菜谱',
   },
 };
 

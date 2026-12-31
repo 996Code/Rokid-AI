@@ -1,6 +1,6 @@
 {
   "name": "cook-coach",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "跟做教练——厨房免手跟做 AIUI 智能体（Spatial Joy 2026）",
   "main": "index.js",
   "directories": {
@@ -13,7 +13,7 @@
     "pack": "node -e \"require('node:fs').mkdirSync('dist',{recursive:true})\" && aix pack . -o dist/cook-coach.aix",
     "export:studio": "node docs/export-studio.mjs",
     "publish:studio": "node docs/export-studio.mjs --push",
-    "data:check": "node docs/check-data.mjs",
+    "data:check": "node docs/check-data.mjs --strict",
     "verify": "npm run check && npm test"
   },
   "keywords": [],
