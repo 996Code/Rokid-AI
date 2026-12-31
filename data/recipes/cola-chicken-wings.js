@@ -38,7 +38,7 @@ export default {
       timers: [{ label: '炖好', seconds: 900, remind: '该收汁了' }],
       tip: '汤面微沸冒小泡，筷子能轻松戳透就好',
     },
-    { action: '大火收汁，不停翻动', seconds: 180, heat: '大火', tip: '汤汁变稠发亮、能挂住鸡翅就关火' },
+    { action: '大火收汁，不停翻动', seconds: 180, advanceOnDone: false, heat: '大火', tip: '汤汁变稠发亮、能挂住鸡翅就关火' },
     { action: '关火，装盘上桌', heat: '关火', tip: '汤汁别收太干，留一点蘸着吃' },
   ],
   qa: [

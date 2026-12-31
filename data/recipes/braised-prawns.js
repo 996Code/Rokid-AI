@@ -21,7 +21,7 @@ export default {
     { action: '加葱姜蒜末爆香', seconds: 15, heat: '中火', tip: '闻到蒜香、葱末微黄就好' },
     { action: '加料酒、生抽、糖、盐和小半碗水', heat: '中火', tip: '糖盐化开、汤汁冒小泡' },
     { action: '盖上锅盖，中火焖 3 分钟', seconds: 180, heat: '中火', tip: '虾全部变红、弯成弓形就熟了，别焖久' },
-    { action: '开盖，大火收汁', seconds: 60, heat: '大火', tip: '汤汁变稠、能挂住虾、锅底冒大泡就好' },
+    { action: '开盖，大火收汁', seconds: 60, advanceOnDone: false, heat: '大火', tip: '汤汁变稠、能挂住虾、锅底冒大泡就好' },
     { action: '关火，装盘，浇上汤汁', heat: '关火', tip: '虾趁热吃，凉了皮不好剥' },
   ],
   qa: [

@@ -21,7 +21,7 @@ export default {
     { action: '马蹄切碎，姜切末，葱切花', tip: '马蹄切细丁，吃起来脆、丸子又不散' },
     { action: '猪肉馅加马蹄、姜、葱、鸡蛋、淀粉、料酒、盐搅匀', tip: '顺一个方向搅到肉馅发黏、能抱团' },
     { action: '肉馅来回摔打，团成 4 个大丸子', tip: '表面摔到光滑发黏，下锅才不散' },
-    { action: '锅中多放油，下丸子煎至定型金黄', seconds: 240, heat: '中火', tip: '一面金黄结壳再轻轻翻动，别急着铲' },
+    { action: '锅中多放油，下丸子煎至定型金黄', seconds: 240, advanceOnDone: false, heat: '中火', tip: '一面金黄结壳再轻轻翻动，别急着铲' },
     { action: '倒掉余油，加热水、生抽、老抽、糖没过丸子', heat: '大火', tip: '水要没过丸子大半，不够再补热水' },
     {
       action: '烧开后转小火炖 45 分钟',
@@ -29,7 +29,7 @@ export default {
       timers: [{ label: '炖好', seconds: 2700, remind: '该收汁了' }],
       tip: '汤面微沸冒小泡，筷子能戳透丸子就好',
     },
-    { action: '大火收汁，把汤汁浇在丸子上', seconds: 180, heat: '大火', tip: '汤汁变稠、能挂住勺背就好' },
+    { action: '大火收汁，把汤汁浇在丸子上', seconds: 180, advanceOnDone: false, heat: '大火', tip: '汤汁变稠、能挂住勺背就好' },
     { action: '关火，装盘上桌', heat: '关火', tip: '丸子软嫩、一夹就开，趁热吃' },
   ],
   qa: [

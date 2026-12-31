@@ -14,7 +14,7 @@ export default {
   steps: [
     { action: '番茄切小块，鸡蛋加盐打散', tip: '番茄选熟软的，切小块出汁快' },
     { action: '热锅倒油，下番茄炒出汁', seconds: 120, heat: '中火', tip: '番茄变软塌、锅底出红汁就加水' },
-    { action: '倒入两碗水烧开', seconds: 180, heat: '大火', tip: '汤面翻滚、汤色变成橙红就是开了' },
+    { action: '倒入两碗水烧开', seconds: 180, advanceOnDone: false, heat: '大火', tip: '汤面翻滚、汤色变成橙红就是开了' },
     { action: '转小火，绕圈淋入蛋液', seconds: 30, heat: '小火', tip: '蛋液细线淋入，等 5 秒蛋花浮起再推' },
     { action: '加盐调味，撒葱花，淋香油', heat: '关火', tip: '先尝汤再补盐，蛋花浮起就出锅' },
   ],

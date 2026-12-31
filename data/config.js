@@ -62,6 +62,11 @@ export const CONFIG = {
     minSteps: 3,
     maxSteps: 12,
   },
+  lint: {
+    // 「等状态」的步骤：到没到要看锅（水开了没、饺子浮起没、汁收浓没），时间只是参考。
+    // 这些词出现在步骤 / 计时器 label 里、又设了到点自动推进 → data:check 告警。该加 advanceOnDone: false，到点只提醒、让用户点头
+    waitStateWords: ['烧开', '煮开', '滚开', '浮起', '金黄', '出胶', '奶白', '收汁'],
+  },
 
   // ───────── 播报文案（{x} 为占位符，用本文件的 fill() 填）─────────
   copy: {
