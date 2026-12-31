@@ -1,7 +1,7 @@
 {
   "name": "cook-coach",
   "version": "0.1.0",
-  "description": "",
+  "description": "跟做教练——厨房免手跟做 AIUI 智能体（Spatial Joy 2026）",
   "main": "index.js",
   "directories": {
     "doc": "docs"
@@ -14,7 +14,7 @@
     "verify": "npm run check && npm test"
   },
   "keywords": [],
-  "author": "",
+  "author": "尹锦涛",
   "license": "ISC",
   "type": "module",
   "devDependencies": {

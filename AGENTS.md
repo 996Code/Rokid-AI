@@ -4,7 +4,7 @@
 
 ## 铁律（按顺序读）
 
-1. **写 AIUI 代码前先读 skill**：`life-commentator/.agents/skills/aiui-dev/SKILL.md`（跟做教练暂未装 skill，读同一个即可；按需读 `references/` 下的 API 参考）。AIUI 是类小程序运行时（.ink 页面 + `export default {}`），不是浏览器。
+1. **写 AIUI 代码前先读 skill**：各项目自带的 `.agents/skills/aiui-dev/SKILL.md`（cook-coach 与 life-commentator 都已安装；按需读 `references/` 下的 API 参考）。AIUI 是类小程序运行时（.ink 页面 + `export default {}`），不是浏览器。
 2. **平台全局一律走 `lib/env.js` + `lib/timers.js`**，绝不写 `globalThis.xxx`。原因与证据见 `docs/platform-notes.md`。这是真机事故级大坑，已有现成封装，直接 import。
 3. **每个项目先跑 `npm run verify`**（`aix check` 必须 0 诊断 + 测试全绿）再动手；改完再跑一遍。测试用假实现 + 注入依赖的控制器模式，照现有测试抄结构。
 4. **提交纪律**：中文 commit message 说清 why；直接 push main 到 `git@github.com:996Code/Rokid-AI.git`；不要动 street-guide（不在库里）；不要把 `node_modules/`、`dist/` 提交进来。
@@ -43,3 +43,18 @@
 ## 联系上下文缺口时
 
 作者：尹锦涛（个人参赛）。仓库：`github.com/996Code/Rokid-AI`。赛事信息页：https://spatialjoy.rokid.com/2026/rules（SPA，需浏览器渲染）。AIUI Studio：https://aiui.rokid.com（作者账号登录；可在线预览运行时、绑定工程提审商店）。
+
+## 只有作者本人能做的事（不要浪费时间模拟）
+
+这些环节需要作者的人类账号/物理在场，智能体把材料准备到位即可，并在对应 commit/文档里标注「待作者执行」：
+
+1. **申请样机**（赛事系统，先到先得；当前最紧急）
+2. AIUI Studio 登录、绑定工程、**智能体商店提审**
+3. 社区发帖（vip.rokid.com）、视频号/小红书发布（作者账号；发布前文案已备好在各项目 `docs/提审材料.md`）
+4. 真机上的最终验收与真机录屏（设备操作）
+5. 赛事系统最终「提交」按钮、线下路演出席
+
+## 环境与 git 身份
+
+- Node ≥ 20；每个项目 `npm install` 后即可 `npm run verify`
+- 首次 commit 前：`git config user.name "dev-agent"`、`git config user.email "<你的机器人邮箱>"`（本仓库不做强制校验，但历史要能区分人机）

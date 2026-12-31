@@ -16,7 +16,7 @@ Rokid AIUI 智能体 · Spatial Joy 2026 Rokid AI 赛道 · **策划案已过审
 
 ## 开发约定（必须遵守，全部来自真踩过的坑）
 
-1. **先读 `.agents/skills/aiui-dev/SKILL.md` 再写 AIUI 代码**（skill 已装好，锁定在 `skills-lock.json`；按需读 `references/`）。AIUI 不是浏览器：不要假设 `window`/`document`/`App()`/`Page()` 存在。
+1. **先读 `.agents/skills/aiui-dev/SKILL.md` 再写 AIUI 代码**（skill 已装在本项目 `.agents/`，锁定在 `skills-lock.json`；按需读 `references/`）。AIUI 不是浏览器：不要假设 `window`/`document`/`App()`/`Page()` 存在。
 2. **绝不直接写 `globalThis.xxx`**。Ink 运行时里 `globalThis` 是沙箱对象：`globalThis.setTimeout/console/JSON` 恒为 undefined，`globalThis.navigator/localStorage` 冷启动时可能还没挂上；裸标识符 `navigator`/`localStorage`/`setTimeout`/构造器名始终可用。定时器从 `lib/timers.js` 导入；平台全局从 `lib/env.js` 导入（`getNavigator()/getStorage()/getSpeechSynthesis()/constructorOf('名字')/encodeBase64()`）。提交前跑 `grep -rn "globalThis\." lib pages widgets` 应只命中 env.js / timers.js。
 3. **显示规范**：单绿色屏（480×352 参考画布），主色 `#40FF5E`，正文 12–16px，一屏 6–8 行，颜色不能编码语义（状态用文字/图标/边框表达）。照抄现有页面的样式骨架即可。
 4. **流程逻辑写进控制器，页面只做薄适配**：控制器 `lib/controller.js` 不 import 任何平台模块，相机外的能力（speaker/listen/model/storage/navigate/now/setTimer…）全部走 `deps` 注入（生产装配 `lib/platform.js`），每条流程在 Node 里用假实现跑全流程测试（参考姊妹工程 life-commentator 的 `test/controller.test.mjs` 写法）。
