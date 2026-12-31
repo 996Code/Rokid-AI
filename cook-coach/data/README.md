@@ -5,7 +5,7 @@
 ```
 data/
 ├── config.js          全部可调参数 + 播报文案（真机调优只改这个文件）
-├── prompts.js         三个模型入口的提示词（问一句 / 整理菜谱 / 一句话小结），{占位符} 由 config.fill 填
+├── prompts.js         模型入口的提示词（问一句 / 整理菜谱 / 一句话小结 / 看一眼 / 看食材），{占位符} 由 config.fill 填
 └── recipes/
     ├── _template.js   新菜谱模板（不会打进包）
     ├── tomato-egg.js  一道菜一个文件，默认导出菜谱对象

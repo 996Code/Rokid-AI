@@ -6,12 +6,13 @@ Rokid AIUI 智能体 · Spatial Joy 2026 Rokid AI 赛道 · **策划案已过审
 
 策划案：`docs/跟做教练-作品策划案.docx`（生成：`node docs/make-proposal.mjs`，生成后用 docx 插件 `add_toc_placeholders.py --auto` 补目录）——**仓库已公开，策划案与生成脚本只留本地、不入库**（`.git/info/exclude`）。
 
-## 当前状态（交接基线，2026-12-31）
+## 当前状态（交接基线，2027-01-01）
 
-- ✅ 策划案过审；工程骨架：`aix check` 0 诊断，`npm test` 114 个测试全绿（按文件：asr 3 / env 4 / tts 15 / util 3 / controller 26 / recipes 15 / commands 12 / stats 6 / export-plan 3 / library 8 / llm 6 / authoring 7 / home 6——`grep -c '^test(' test/*.test.mjs` 可核对）
+- ✅ 策划案过审；工程骨架：`aix check` 0 诊断，`npm test` 128 个测试全绿（按文件：asr 3 / capture 4 / env 4 / tts 15 / util 3 / controller 29 / recipes 16 / commands 13 / stats 6 / export-plan 3 / library 8 / llm 9 / authoring 7 / home 8——`grep -c '^test(' test/*.test.mjs` 可核对）
 - ✅ **跟做引擎第 1 周已上线（2026-12-31，dev-agent）**：`lib/controller.js`（状态机 idle/cooking/paused/finished + 多计时器 + 暂停/继续 + hide/show 墙钟语义 + 免手语音 + 手势 + 按键）、`lib/platform.js`（生产装配）、`lib/stats.js`（cc.stats.v1 读写）；cook 页已改为薄适配；Widget 走同一份存储。`npm run preview` 与 AIUI Studio 模拟器（`studio@685f884`）都已过状态
 - ✅ **数据层**：`data/recipes/` 一菜一文件 + `data/config.js`（全部可调参数与播报文案）+ `data/prompts.js`（三个模型入口的提示词）+ `data/README.md`（作者指南）+ `npm run data:check`（schema + 内容 lint + 清单核对，默认 `--strict`）
 - ✅ **第 2 周已上线（2026-12-31，dev-agent，main@`9fdf3de`）**：**50 道菜**（全部「估算」，待真灶核对，清单见根目录 `BLOCKERS.md`）；**问一句**接模型（`lib/llm.js`，可降级）；**库里没有的菜**说「跟做 X」由模型整理一份再进入；**口述自创菜谱**（`lib/authoring.js`，模型不可用时退化为「朴素菜谱」：口述原句直接当步骤、不计时）；**复做记忆**（出锅后说「三分」「备注少盐」，下次进这道菜先念备注，主页按常做优先排序）；主页改成**菜谱库**（`lib/home.js`：分类条 + 滚动列表 + 语音入口）；详情页（`pages/recipe`，自创菜可语音两步删除）
+- ✅ **视觉辅助（2027-01-01，dev-agent，main@`a8231eb`，作者拍板上）**：跟做页说「看一眼 / 熟了没 / 好了没」拍一张锅中画面，模型对照本步「怎么判断到位」给结论（`lib/capture.js` + `lib/llm.js` `lookAtStep`，结论只是建议、推进由用户点头）；主页说「看看能做什么 / 看看这些」拍食材 → 模型认食材名 → `suggestByIngredients` 用菜谱库匹配 → 念出最多 3 道并出现「看到」分类。只在用户开口时拍，照片不落盘。权限加了 `CAMERA`。**真机一项没验**（预览沙箱没有相机也没有模型）
 - ✅ 可复用底盘（来自已验证的姊妹工程，全部有测试）：`lib/timers.js`（定时器）、`lib/env.js`（平台全局）、`lib/util.js`（withTimeout / formatClock / speakDuration / speakMinutes）、`lib/tts.js`（逐句合成 + 逐词字幕）、`lib/asr.js`（热词路径 + 回退）、`lib/nav.js`
 - ⚠️ **真机一项都没验**：语音识别率 / TTS 可听性 / 手势 / 镜腿按键映射，以及三个模型入口在真机上的输出质量（模拟器既没有 ASR 后端也没有 `LanguageModel`）。清单见「开发计划 · 真机调优」和仓库根目录 `BLOCKERS.md`
 - ❌ 未完成：50 道菜的真灶核对（需要作者 / 真灶）；提审材料（表单文案已起草在本地 `docs/提审材料.md`，预览视频只能真机录屏）
@@ -31,6 +32,19 @@ Rokid AIUI 智能体 · Spatial Joy 2026 Rokid AI 赛道 · **策划案已过审
 - **详情页删除自创菜要两步**：说「删除」→ 复述「要说确认删除才会删」→ 30 秒内说「确认删除」→ 删 → 1.2s 后返回；内置菜不响应删除
 - **导出闭合**：`docs/export-plan.mjs` 算出运行时文件集（从 `app.json` 出发沿 import 闭包），导出集必须对 import 闭合——引用了不导出的文件在本地就拦下（`test/export-plan.test.mjs`），别等 Studio 导入后崩
 
+## 视觉辅助设计决策（2027-01-01 落地，改之前先看测试）
+
+场景定了它的形态：灶台前视线不离锅、手上有油，所以**视觉只在用户开口时用，而且是辅助**——判断「熟没熟」这类原来只能看锅的事；主链路（进步骤 / 计时 / 推进 / 出锅）照旧不依赖它。
+
+- **两个入口、两条指令**：跟做页 `look`（「看一眼 / 看看 / 熟了没 / 好了没」）；主页 `scan`（「看看能做什么 / 看看这些」）。主页说 `look` 给引导，跟做页说 `scan` 提示回主页。「看看有什么汤」仍是分类（`LOOK_PREFIX_RE` 去掉「看看」再匹配分类）
+- **只在你开口时拍**：没有自动拍照、没有到点自动拍。`platform.withPhoto` 先 `modelAvailable()` 再 `capturePhoto`——模型不在就不白开相机（隐私上也少开一次）；`lookAvailable()` 同步判断「明摆着看不了」（没 mediaDevices / ImageCapture，预览沙箱就是），控制器据此**不先应一声**再改口
+- **结论只是建议**：`lookAtStep` 要求模型以「到位了 / 还差点 / 看不准」开头，`classifyVerdict` 按开头归类（没按规定开头一律 `unsure`）；控制器只念结论，推进永远由用户点头——提示词写明「宁可说看不准，也不把可能没熟的肉、蛋、豆角说成到位」
+- **推荐交给库不交给模型**：`scan` 只让模型列食材名（JSON 数组，`parseStringList` 只认数组或清单，一句话不算），推荐由 `suggestByIngredients` 算：主料覆盖率 ≥ `vision.minCoverage`（0.6）才算能做，按覆盖率 → 用到的认出食材数 → 用时短排。葱蒜姜与酱料不算主料（`vision.ignore`），模型的叫法用 `vision.synonyms` 归一（西红柿 → 番茄）
+- **降级分三种话术**：环境看不了（没相机 / 没权限 / 没模型）→ 「看不了，」+ 本步要点；拍了没判出来（超时 20s / 模型出错）→ 「没看清楚，」+ 要点；本步没有要点 → 「按时间来」。主页看不了 → 「看不了，说菜名，或者说「有什么汤」」。计时照常、跟做状态不变
+- **看的几秒里用户翻了步骤**：结论前加「第 N 步，」，不把人拉回去；出锅后说「看一眼」→ 「出锅啦，不用看了」，不拍
+- **照片**：`takePhoto({ mode: config.vision.photoMode, quality: 0.6 })` → `createImageBitmap` 缩到长边 `vision.maxDim`（1024）→ JPEG 0.72 → base64 data URL → 只放在 `role: 'user'` 的结构化消息里（`imageMessage`）。bitmap API 缺失时退到原图。相机流在 `finally` 里关；迟到的流（超时后才回来）也立刻释放
+- **真机待验**（都在 `BLOCKERS.md`）：`photoMode` 哪个合适（default / wide）、缩放 API 在眼镜上有没有、一张图 + 模型要几秒（20s / 25s 的超时够不够）、模型判「熟没熟」准不准、认食材的召回率
+
 ## 跟做引擎设计决策（第 1 周落地，改之前先看测试）
 
 - **计时器以 `endsAt` 墙钟为准**，`setTimer` 只是唤醒手段：页面 hide 时清掉句柄、show 时按真实时间重挂，已过期的立刻到点——炉子不会因为你看了别处而停；只有用户「暂停」才平移 `endsAt`。暂停中进入的新步骤，其计时器等恢复后才起步
@@ -47,10 +61,10 @@ Rokid AIUI 智能体 · Spatial Joy 2026 Rokid AI 赛道 · **策划案已过审
 3. **显示规范**：单绿色屏（480×352 参考画布），主色 `#40FF5E`，正文 12–16px，一屏 6–8 行，颜色不能编码语义（状态用文字/图标/边框表达）。照抄现有页面的样式骨架即可。
 4. **流程逻辑写进控制器，页面只做薄适配**：控制器 `lib/controller.js` 不 import 任何平台模块，相机外的能力（speaker/listen/model/storage/navigate/now/setTimer…）全部走 `deps` 注入（生产装配 `lib/platform.js`），每条流程在 Node 里用假实现跑全流程测试（参考姊妹工程 life-commentator 的 `test/controller.test.mjs` 写法）。
 5. **新功能先写测试再写实现**；每次改动后 `npm run verify`（= `aix check` 必须 0 诊断 + 测试全绿）。
-6. **权限最小化**：目前只声明 `RECORD_AUDIO`。不要加 CAMERA/GEOLOCATION（用不到，审核会问）。改 `app.json` 后重启预览。
+6. **权限最小化**：声明 `RECORD_AUDIO`（语音指令与口述菜谱）+ `CAMERA`（视觉辅助，2027-01-01 作者拍板，只在用户开口时拍）。不要加 GEOLOCATION / 媒体库（用不到，审核会问）。`app.json.permissions` 必须与实际调用一致——加能力就加权限，去掉能力就去掉权限。改 `app.json` 后重启预览。
 7. **单次运行的指令状态**（如 ASR 会话失败标记）要有 reset 导出，测试间互不污染（参考 `resetAsrState`）。
 8. **数据与逻辑分离**：菜谱在 `data/recipes/`（一菜一文件，`index.js` 登记），可调参数与播报文案在 `data/config.js`，模型提示词在 `data/prompts.js`，作者指南在 `data/README.md`。改菜谱 / 调阈值 / 改提示词只改 `data/`，`lib/` 不放魔法数字和文案。加菜或改菜后跑 `npm run data:check`（schema + 内容 lint + 清单核对，默认 `--strict`），内置菜谱必须 0 error 0 warning（有测试守着）。Ink 运行时没有文档化的 JSON 模块导入，所以数据用纯数据 JS 模块。**运行代码不要 import 下划线开头的文件**（`_template.js` 不进包也不进 studio 导出）；导出清单对 import 闭合有测试守着（`test/export-plan.test.mjs`），`publish:studio` 也会拦。
-9. **模型是增强，不是依赖**：任何新功能只要调用 `lib/llm.js`，就必须回答「模型不可用 / 超时 / 输出不合格时用户看到什么」，并把这条路写进测试（`test/llm.test.mjs` 用 `test/stubs/language-model.mjs` 假模型）。跟做状态机（进步骤 / 计时 / 推进 / 出锅）永远不经过 `lib/llm.js`。模型输出进库前必须过 `library.normalizeGenerated` + `validateRecipe`——模型说什么不算，schema 说了算。
+9. **模型与相机是增强，不是依赖**：任何新功能只要调用 `lib/llm.js` 或 `lib/capture.js`，就必须回答「模型不可用 / 没相机 / 超时 / 输出不合格时用户看到什么」，并把这条路写进测试（`test/llm.test.mjs` 用 `test/stubs/language-model.mjs` 假模型；`test/capture.test.mjs` 用 `defineProperty` 注入假的 navigator / ImageCapture / createImageBitmap）。拍照只能由用户的一句话触发，绝不自动拍。跟做状态机（进步骤 / 计时 / 推进 / 出锅）永远不经过 `lib/llm.js`。模型输出进库前必须过 `library.normalizeGenerated` + `validateRecipe`——模型说什么不算，schema 说了算。
 10. **页面保持薄**：主页逻辑在 `lib/home.js`、口述流程在 `lib/authoring.js`、详情页删除流程尽量少；页面只转发按键 / 语音事件和渲染 `setData` 补丁。`grep -rn "globalThis\." lib pages widgets data` 应只命中 env.js / timers.js（**注意范围包含 `data/`**）。
 
 ## 主链路设计要求（跟做引擎）
@@ -61,6 +75,7 @@ Rokid AIUI 智能体 · Spatial Joy 2026 Rokid AI 赛道 · **策划案已过审
 - **计时器**：每步 0–2 个；到点语音提醒（「该下来了」）并自动 next（仅当该计时器标记 `advanceOnDone`）；炖煮类长计时器不阻塞用户浏览其他步骤。所有定时器经 `deps.setTimer` 注入，测试里用假时钟（参考 life-commentator 测试的 `now`/可控 clock 模式，避免真实 sleep 导致的 flaky）。
 - **免手语音**：`onVoiceWakeup`（「乐奇」）→ `asr.listenOnce({ hotwords: HOTWORDS })` → `commands.matchCommand()`；未命中按「第 2 周设计决策」的路由顺序走（切菜 / 问一句 / 重复当前步骤）。TTS 用 `lib/tts.js` 的 createSpeaker（已实现逐句队列 + 逐词字幕 cue）。
 - **手势**：`enableWorldAwareness()`（try/catch 包住，预览沙箱没有）→ 点头=next/确认，摇头=prev；置信度 ≥ 0.5、1 秒去抖。
+- **视觉辅助**（`lib/capture.js` + `lib/llm.js` `lookAtStep` / `listIngredients` + `lib/recipes.js` `suggestByIngredients`，已上线、真机未验）：见「视觉辅助设计决策」。图像走 `role: 'user'` 的结构化消息，默认模型 Qwen3.6-plus 支持；换成纯文本模型会在请求时失败 → 走降级。
 - **问一句**（`lib/llm.js` `answerQuestion`，已上线）：`LanguageModel` 纯文本调用；system prompt 在 `data/prompts.js`，注入当前菜谱 + stepIndex；回答限 2 句 60 字；**必须可降级**：`modelAvailable()` false 或 8s 超时 → 语音提示「先看步骤要点」，跟做不受影响。**真机上模型输出质量未验**。
 - **自创菜谱**（`lib/authoring.js` + `lib/library.js`，已上线）：口述 → `generateRecipe` 按 schema 生成 JSON → `normalizeGenerated` + `validateRecipe` 校验通过才入库（`localStorage cc.recipes.v1`，上限 100）；两次尝试都失败 → 退化为朴素菜谱（口述原句当步骤）。入库后与内置菜谱完全等价，不再依赖模型。
 - **存储设计**：`cc.recipes.v1`（自创菜谱，上限 100）、`cc.stats.v1`（`{ weekKey, weekCount, total, history: [{recipeId, at, rating?, note?}] }`，history 上限 200）——Widget 读 `weekCount`。复用姊妹工程的「存储为唯一真相源」模式：页面 / Widget 之间不直接通信。
@@ -69,8 +84,8 @@ Rokid AIUI 智能体 · Spatial Joy 2026 Rokid AI 赛道 · **策划案已过审
 ## 开发计划（策划案承诺的节奏；第 1、2 周已完成，等样机）
 
 1. **第 1 周（到 2027-01-05）**：✅ 跟做状态机 + 多计时器 + cook 页改造 + 免手语音 + 全流程集成测试（2026-12-31 完成）。→ 剩余：真机过一遍按键/手势/语音
-2. **第 2 周（到 01-12）**：✅ 菜谱库扩到 50 道；问一句 / 自创菜谱 / 库里没有的菜现整理（含降级路径）；复做记忆；主页菜谱库 + 详情页；Widget 联动（2026-12-31 完成，比计划提前）。→ 剩余：50 道**真灶核对**（需要作者 / 真灶；不确定的时间点见根目录 `BLOCKERS.md`）
-3. **真机调优（01-13 至 01-18，样机到位后）**：油烟环境语音识别率（热词 vs 回退择优）、TTS 可听性、计时提醒及时性、手势识别率；**三个模型入口的真实输出质量**（问一句会不会答非所问、整理出的菜谱步骤能不能照着做、小结是否自然）。
+2. **第 2 周（到 01-12）**：✅ 菜谱库扩到 50 道；问一句 / 自创菜谱 / 库里没有的菜现整理（含降级路径）；复做记忆；主页菜谱库 + 详情页；Widget 联动（2026-12-31 完成，比计划提前）；✅ 视觉辅助（2027-01-01，作者拍板，比原计划多出来的）。→ 剩余：50 道**真灶核对**（需要作者 / 真灶；不确定的时间点见根目录 `BLOCKERS.md`）
+3. **真机调优（01-13 至 01-18，样机到位后）**：油烟环境语音识别率（热词 vs 回退择优）、TTS 可听性、计时提醒及时性、手势识别率；**三个模型入口的真实输出质量**（问一句会不会答非所问、整理出的菜谱步骤能不能照着做、小结是否自然）；**视觉辅助**（拍照模式 / 缩放 / 时长 / 判熟准不准 / 认食材召回率）。
 4. **提审上架（01-19 至 01-22）** → **材料提交（01-23 至 01-28 18:00，硬截止）**：真机视频（眼镜自带录屏）、作品介绍 PPT、100 字内测试说明、社区发帖。表单文案草稿在本地 `docs/提审材料.md`。
 
 完成标准（策划案 7.1）：核心闭环真机稳定运行；从开火到出锅全程免手；主链路零模型依赖；50 道菜谱经实际烹饪核对；`aix check` 0 诊断 + 测试全绿 + 100 字测试说明。
