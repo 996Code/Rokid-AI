@@ -4,7 +4,7 @@ import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   validateRecipe, validateRecipeList, builtinRecipes, matchDish, formatStep, totalSeconds, timersOf, stepSpeech,
-  lintRecipe, lintRecipeList, newIngredientsNext, RECIPE_STORAGE_KEY,
+  lintRecipe, lintRecipeList, newIngredientsNext, suggestByIngredients, RECIPE_STORAGE_KEY,
 } from '../lib/recipes.js';
 import { RECIPES } from '../data/recipes/index.js';
 import { CONFIG, fill } from '../data/config.js';
@@ -202,4 +202,33 @@ test('data/recipes/：磁盘上的菜谱文件 = RECIPES 里的 id（文件名�
     .map((f) => f.replace(/\.js$/, ''))
     .sort();
   assert.deepEqual([...RECIPES].map((r) => r.id).sort(), onDisk);
+});
+
+// ───────── 视觉辅助（2027-01-01）：照片里认出的食材 → 库里能做的菜 ─────────
+
+test('suggestByIngredients：按主料覆盖率找能做的菜（常备品不算、同义词归一、只认出一个不算、排序与上限）', () => {
+  const list = [
+    { id: 'a', name: '番茄炒蛋', minutes: 10, ingredients: [{ name: '番茄' }, { name: '鸡蛋' }, { name: '盐' }] },
+    { id: 'b', name: '番茄鸡蛋汤', minutes: 10, ingredients: [{ name: '番茄' }, { name: '鸡蛋' }, { name: '盐' }, { name: '香油' }] },
+    { id: 'c', name: '青椒炒肉丝', minutes: 15, ingredients: [{ name: '猪里脊' }, { name: '青椒' }, { name: '蒜' }, { name: '盐' }] },
+    { id: 'd', name: '红烧肉', minutes: 90, ingredients: [{ name: '五花肉' }, { name: '冰糖' }, { name: '生抽' }] },
+  ];
+  const opts = { ignore: ['盐', '香油', '蒜', '冰糖', '生抽'], synonyms: { 西红柿: '番茄' } };
+  const r = suggestByIngredients(list, ['西红柿', '鸡蛋'], opts);
+  assert.deepEqual(r.map((x) => x.recipe.id), ['a', 'b'], '西红柿 → 番茄；两道都是 2/2 主料，用时相同按原顺序');
+  assert.deepEqual(r[0].matched, ['番茄', '鸡蛋']);
+  assert.equal(r[0].coverage, 1);
+  // 只认出一半主料（1/2）不够；阈值调低才算
+  assert.deepEqual(suggestByIngredients(list, ['鸡蛋'], opts), []);
+  assert.deepEqual(suggestByIngredients(list, ['鸡蛋'], { ...opts, minCoverage: 0.5 }).map((x) => x.recipe.id), ['a', 'b']);
+  // 只认出常备品 → 空；空白 / 空串 / 单字噪音不影响
+  assert.deepEqual(suggestByIngredients(list, ['盐', '生抽'], opts), []);
+  assert.deepEqual(suggestByIngredients(list, [' 西红柿 ', '鸡蛋', '蛋', ''], opts).map((x) => x.recipe.id), ['a', 'b']);
+  // 「五花肉」能对上「五花肉」；「猪肉」对不上「猪里脊」「五花肉」（不包含）
+  assert.deepEqual(suggestByIngredients(list, ['五花肉'], opts).map((x) => x.recipe.id), ['d']);
+  assert.deepEqual(suggestByIngredients(list, ['猪肉'], opts), []);
+  // 覆盖率高的在前，其次用时短的在前；max 截断
+  const many = suggestByIngredients(list, ['西红柿', '鸡蛋', '五花肉', '猪里脊'], { ...opts, max: 3 });
+  assert.deepEqual(many.map((x) => x.recipe.id), ['a', 'b', 'd'], 'a / b / d 都过了阈值（c 只有 1/2 不算），a / b 用到 2 种认出的食材排在 d 前面；max 截掉的是 c 之后的');
+  assert.deepEqual(suggestByIngredients(list, ['西红柿', '鸡蛋', '五花肉', '猪里脊'], { ...opts, max: 4, minCoverage: 0.5 }).map((x) => x.recipe.id), ['a', 'b', 'd', 'c'], '阈值放宽后 c 进来，但覆盖率 0.5 排在三个 100% 后面');
 });

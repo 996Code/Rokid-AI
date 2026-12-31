@@ -2,7 +2,7 @@
 // 跑通「进入步骤 → 朗读 → 挂计时器 → 到点提醒 / 自动推进 → 暂停恢复 → 免手语音 / 手势 → 出锅写记录」。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createController, PHASES, initialView, TICK_MS, GESTURE_DEBOUNCE_MS, LISTEN_TIMEOUT_MS, LISTEN_GUARD_MS, ASK_TIMEOUT_MS, GENERATE_TIMEOUT_MS, SUMMARY_TIMEOUT_MS, FINISH_TEXT } from '../lib/controller.js';
+import { createController, PHASES, initialView, TICK_MS, GESTURE_DEBOUNCE_MS, LISTEN_TIMEOUT_MS, LISTEN_GUARD_MS, ASK_TIMEOUT_MS, GENERATE_TIMEOUT_MS, SUMMARY_TIMEOUT_MS, LOOK_TIMEOUT_MS, FINISH_TEXT } from '../lib/controller.js';
 import { builtinRecipes, stepSpeech } from '../lib/recipes.js';
 import { HOTWORDS } from '../lib/commands.js';
 import { loadStats } from '../lib/stats.js';
@@ -53,7 +53,7 @@ function memoryStorage() {
 
 // 假平台：每个能力都记录调用，行为由 opts 控制
 function makePlatform(clock, opts = {}) {
-  const log = { speak: [], listen: [], nav: [], ask: [], create: [], summarize: [] };
+  const log = { speak: [], listen: [], nav: [], ask: [], create: [], summarize: [], look: [] };
   const speakers = [];
   const platform = {
     recipes: opts.recipes,
@@ -87,6 +87,8 @@ function makePlatform(clock, opts = {}) {
     },
     asrAvailable: () => opts.asrAvailable ?? true,
     ask: opts.ask,
+    look: opts.look ? async (ctx) => { log.look.push(ctx); return opts.look(ctx); } : undefined,
+    lookAvailable: opts.lookAvailable,
     createRecipe: opts.createRecipe ? async (name) => { log.create.push(name); return opts.createRecipe(name); } : undefined,
     summarize: opts.summarize ? async (ctx) => { log.summarize.push(ctx); return opts.summarize(ctx); } : undefined,
     navigate: { home: async () => { log.nav.push('home'); } },
@@ -860,4 +862,108 @@ test('unload：停止播报、取消监听、清空句柄；重复 hide/unload �
   controller.hide();
   controller.unload();
   assert.equal(clock.pendingCount, 0);
+});
+
+// ───────── 视觉（辅助，2027-01-01）：看一眼熟没熟 ─────────
+
+test('看一眼：先应一声 → 拍照判熟没熟 → 念结论（只是建议，不自动推进）；计时照常；页面提示可以说「看一眼」', async () => {
+  const calls = [];
+  const ok = makeCook({ listen: () => '看一眼', look: async (c) => { calls.push(c); return { verdict: 'not_yet', text: '还差点，边缘还没凝固，再等半分钟。' }; } });
+  ok.controller.load('tomato-egg');
+  ok.controller.jump(1); // 第 2 步「热锅倒油，倒入蛋液」10 秒
+  assert.ok(ok.view.hint.includes('看一眼'), ok.view.hint);
+  const n = ok.log.speak.length;
+  await ok.controller.voiceWakeup(); await flush();
+  assert.deepEqual(ok.log.speak.slice(n), ['好，看一眼。', '还差点，边缘还没凝固，再等半分钟。']);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].recipe.id, 'tomato-egg');
+  assert.equal(calls[0].stepIndex, 1, '按当前步骤判');
+  assert.equal(ok.view.stepIndex, 1, '结论只是建议，推进与否由用户决定');
+  assert.equal(ok.view.looking, false);
+  // 计时照常：第 2 步 10 秒到点自动进第 3 步
+  await ok.clock.advance(10000);
+  assert.equal(ok.view.stepIndex, 2);
+  assert.equal(ok.log.look.length, 1);
+});
+
+test('看一眼的降级：没有 look / 环境看不了 → 「看不了」+ 要点；拍了没判出来 → 「没看清楚」+ 要点；没有要点 → 按时间来；出锅后 → 不用看了', async () => {
+  const none = makeCook({ listen: () => '熟了没' });
+  none.controller.load('tomato-egg');
+  const n = none.log.speak.length;
+  await none.controller.voiceWakeup(); await flush();
+  assert.deepEqual(none.log.speak.slice(n), ['看不了，蛋液打匀起小泡更蓬松。']);
+
+  const denied = makeCook({ listen: () => '看看', look: async () => { throw Object.assign(new Error('denied'), { code: 'CAMERA_DENIED', unavailable: true }); } });
+  denied.controller.load('tomato-egg');
+  const d = denied.log.speak.length;
+  await denied.controller.voiceWakeup(); await flush();
+  assert.deepEqual(denied.log.speak.slice(d), ['好，看一眼。', '看不了，蛋液打匀起小泡更蓬松。'], '权限 / 模型这类异步才知道的失败：先应了声再改口');
+
+  // 环境明摆着看不了（没相机 / 预览沙箱）：不该先应一声
+  const sandbox = makeCook({ listen: () => '看一眼', look: async () => ({ verdict: 'ok', text: 'x' }), lookAvailable: () => false });
+  sandbox.controller.load('tomato-egg');
+  const sb = sandbox.log.speak.length;
+  await sandbox.controller.voiceWakeup(); await flush();
+  assert.deepEqual(sandbox.log.speak.slice(sb), ['看不了，蛋液打匀起小泡更蓬松。']);
+  assert.equal(sandbox.log.look.length, 0, '没开相机');
+  assert.equal(sandbox.view.looking, false);
+
+  const failed = makeCook({ listen: () => '好了没', look: async () => { throw Object.assign(new Error('model down'), { code: 'REQUEST_FAILED' }); } });
+  failed.controller.load('tomato-egg');
+  const f = failed.log.speak.length;
+  await failed.controller.voiceWakeup(); await flush();
+  assert.deepEqual(failed.log.speak.slice(f), ['好，看一眼。', '没看清楚，蛋液打匀起小泡更蓬松。']);
+  assert.equal(failed.view.phase, PHASES.COOKING, '跟做不受影响');
+
+  // 这一步没有要点 → 「按时间来」
+  const plain = { id: 'p1', name: '白煮蛋', tags: ['早餐'], minutes: 5, ingredients: [{ name: '鸡蛋' }], steps: [{ action: '鸡蛋冷水下锅' }, { action: '煮八分钟捞出' }], qa: [] };
+  const noTip = makeCook({ recipes: [plain], listen: () => '看一眼', look: async () => { throw Object.assign(new Error('x'), { code: 'REQUEST_FAILED' }); } });
+  noTip.controller.load('p1');
+  const t = noTip.log.speak.length;
+  await noTip.controller.voiceWakeup(); await flush();
+  assert.deepEqual(noTip.log.speak.slice(t), ['好，看一眼。', '没看清楚，按时间来。']);
+
+  // 出锅后：不拍
+  const done = makeCook({ listen: () => '看一眼', look: async () => ({ verdict: 'ok', text: '到位了。' }) });
+  done.controller.load('tomato-egg');
+  done.controller.jump(5);
+  done.controller.next();
+  assert.equal(done.view.phase, PHASES.FINISHED);
+  const m = done.log.speak.length;
+  await done.controller.voiceWakeup(); await flush();
+  assert.equal(done.log.speak.slice(m)[0], '出锅啦，不用看了。');
+  assert.equal(done.log.look.length, 0, '出锅后不拍');
+});
+
+test('看一眼挂着不回：20 秒后降级、不留句柄；看的期间再说不重复拍；看的几秒里用户翻了步骤 → 说清是哪一步的结论；主页意图在跟做页有提示', async () => {
+  const slow = makeCook({ listen: () => '看一眼', look: () => new Promise(() => {}) });
+  slow.controller.load('tomato-egg');
+  const k = slow.log.speak.length;
+  await slow.controller.voiceWakeup(); await flush();
+  assert.deepEqual(slow.log.speak.slice(k), ['好，看一眼。']);
+  assert.equal(slow.view.looking, true);
+  assert.equal(slow.view.hint, '看一眼中 · 稍等');
+  await slow.controller.voiceWakeup(); await flush();
+  assert.equal(slow.log.speak.at(-1), '正在看，稍等。');
+  assert.equal(slow.log.look.length, 1, '不重复拍');
+  await slow.clock.advance(LOOK_TIMEOUT_MS);
+  assert.equal(slow.log.speak.at(-1), '没看清楚，蛋液打匀起小泡更蓬松。');
+  assert.equal(slow.view.looking, false);
+  assert.equal(slow.clock.pendingCount, 0, '降级后不留句柄');
+
+  let release = null;
+  const moved = makeCook({ listen: () => '看一眼', look: () => new Promise((r) => { release = r; }) });
+  moved.controller.load('tomato-egg');
+  await moved.controller.voiceWakeup(); await flush();
+  moved.controller.next(); // 用户点头到了第 2 步
+  release({ verdict: 'ok', text: '到位了，可以下一步。' });
+  await flush();
+  assert.equal(moved.log.speak.at(-1), '第1步，到位了，可以下一步。');
+  assert.equal(moved.view.stepIndex, 1, '结论不会把用户拉回去');
+
+  const home = makeCook({ listen: () => '看看能做什么' });
+  home.controller.load('tomato-egg');
+  const h = home.log.speak.length;
+  await home.controller.voiceWakeup(); await flush();
+  assert.equal(home.log.speak.slice(h)[0], '看食材回主页再说，现在说「看一眼」我看锅里的。');
 });

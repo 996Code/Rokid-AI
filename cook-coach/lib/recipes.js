@@ -207,3 +207,25 @@ export function newIngredientsNext(recipe, index) {
     .map((i) => i.name)
     .filter((name) => name && !CONFIG.step.prepIgnore.includes(name) && next.action.includes(name) && !seen.includes(name));
 }
+
+/**
+ * 视觉辅助：照片里认出的食材 → 库里能做的菜。
+ * 一道菜的主料（去掉常备品与葱姜蒜 ignore）有多少被认出来 = 覆盖率；≥ minCoverage 的才算「能做」，按覆盖率 → 用时短 → 原顺序排，取前 max 个。
+ * 认出的词与菜谱食材名：完全相等，或互相包含（两边都 ≥ 2 字，防止单字乱匹配）；synonyms 把模型的叫法归一到菜谱的写法（西红柿 → 番茄）。
+ * @returns {{ recipe: object, coverage: number, matched: string[] }[]}
+ */
+export function suggestByIngredients(recipes, seen, { ignore = CONFIG.vision.ignore, synonyms = CONFIG.vision.synonyms, minCoverage = CONFIG.vision.minCoverage, max = CONFIG.vision.maxSuggestions } = {}) {
+  const canon = (name) => (synonyms && synonyms[name]) || name;
+  const seenList = [...new Set((Array.isArray(seen) ? seen : []).map((s) => canon(String(s || '').trim())).filter(Boolean))];
+  const out = [];
+  (Array.isArray(recipes) ? recipes : []).forEach((recipe, index) => {
+    const keys = (recipe.ingredients || []).map((i) => i.name).filter((n) => n && !ignore.includes(n));
+    if (!keys.length) return;
+    const matched = keys.filter((k) => seenList.some((s) => s === k || (s.length >= 2 && k.length >= 2 && (s.includes(k) || k.includes(s)))));
+    const coverage = matched.length / keys.length;
+    if (coverage >= minCoverage) out.push({ recipe, coverage, matched, index });
+  });
+  // 覆盖率高 → 用到的认出食材多（番茄炒蛋 2 种排在煎荷包蛋 1 种前面）→ 用时短 → 原顺序
+  out.sort((a, b) => b.coverage - a.coverage || b.matched.length - a.matched.length || (a.recipe.minutes || 0) - (b.recipe.minutes || 0) || a.index - b.index);
+  return out.slice(0, max);
+}

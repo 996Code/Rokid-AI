@@ -1,8 +1,9 @@
 // 主页（菜谱库）的逻辑（纯逻辑，依赖注入）：
 //   按键浏览：列表里上下移动，列表顶上再往上进入分类条；分类条确认回到该分类的列表
 //   语音入口：说菜名 / 「跟做 X」直接进；「有什么汤」读出这一类的菜名；「自创菜谱」交给口述流程；库里没有的菜用模型整理一份
+//   视觉辅助：「看看能做什么」拍一张食材 → 模型认食材 → 用菜谱库匹配 → 念出能做的菜（「看到」分类列出它们）
 // 主页不在灶台前，所以这里的提示可以比跟做页长一点。
-import { matchDish } from './recipes.js';
+import { matchDish, suggestByIngredients } from './recipes.js';
 import { matchCommand, looksLikeDishName } from './commands.js';
 import { sortForHome, byTag, categoryList } from './library.js';
 import { countsByRecipe, recipeMemo } from './stats.js';
@@ -11,9 +12,12 @@ import { setTimer as platformSetTimer, clearTimer as platformClearTimer } from '
 import { CONFIG, fill } from '../data/config.js';
 
 export const FREQUENT = '常做';
+// 看食材推荐出来的菜临时成一个分类，排在「全部」后面，列表直接就是这几道
+export const SCANNED = '看到';
 // 分类条里「汤 / 主食 / 早餐 / 凉菜 / 甜品」本身是类目名，其余要补一个「菜」字才顺口
 const BARE_CATEGORY = new Set(['汤', '主食', '早餐', '凉菜', '甜品']);
 const CATEGORY_SPEECH_MAX = 6;
+const SCAN_SPEECH_MAX = 6;
 
 /**
  * 按键导航。返回新的 nav 或 null（这个键不是导航键，交给页面 / 系统）。
@@ -70,7 +74,8 @@ export function rowMeta(recipe, memo) {
 
 /**
  * @param {{ recipes: () => object[], stats?: () => object, say: Function, open: Function,
- *           createRecipe?: Function, authoring?: { start: Function }, setTimer?: Function, clearTimer?: Function }} deps
+ *           createRecipe?: Function, authoring?: { start: Function }, scan?: Function,
+ *           setTimer?: Function, clearTimer?: Function }} deps
  */
 export function createHome(deps) {
   const d = deps;
@@ -80,6 +85,24 @@ export function createHome(deps) {
   const stats = () => (typeof d.stats === 'function' ? d.stats() : null);
   const memoOf = (id) => recipeMemo(stats(), id);
   let busy = false;
+  // 「看看能做什么」推荐出来的菜（「看到」分类的行）
+  let scanned = [];
+
+  // 模型调用带总时限（用注入的定时器，测试里由假时钟驱动）；超时后迟到的结果直接丢弃
+  function withDeadline(promise, ms, message) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let handle = null;
+      const settle = (fn, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimer(handle);
+        fn(value);
+      };
+      handle = setTimer(() => settle(reject, new Error(message)), ms);
+      Promise.resolve().then(() => promise).then((v) => settle(resolve, v), (e) => settle(reject, e));
+    });
+  }
 
   // 所有朗读文本都以句末标点结尾：TTS 只放出完整的句子
   function say(text) {
@@ -92,17 +115,19 @@ export function createHome(deps) {
     return { type: 'misheard' };
   }
 
-  // 分类条：「全部」永远在第一个；做过菜的话「常做」紧随其后；其余按词表顺序
+  // 分类条：「全部」永远在第一个；看过食材的话「看到」紧随其后；做过菜的话「常做」再往后；其余按词表顺序
   function categories() {
     const all = recipes();
     const counts = countsByRecipe(stats());
     const out = [{ tag: '', label: '全部', count: all.length }];
+    if (scanned.length) out.push({ tag: SCANNED, label: SCANNED, count: scanned.length });
     if (counts.size) out.push({ tag: FREQUENT, label: FREQUENT, count: counts.size });
     for (const c of categoryList(all)) out.push({ ...c, label: c.tag });
     return out;
   }
 
   function rows(tag) {
+    if (tag === SCANNED) return scanned;
     const all = recipes();
     const list = tag === FREQUENT
       ? sortForHome(all, stats()).filter((r) => (countsByRecipe(stats()).get(r.id) || 0) > 0)
@@ -123,18 +148,7 @@ export function createHome(deps) {
     busy = true;
     say(fill(CONFIG.copy.createStart, { name }));
     try {
-      const created = await new Promise((resolve, reject) => {
-        let settled = false;
-        let handle = null;
-        const settle = (fn, value) => {
-          if (settled) return;
-          settled = true;
-          clearTimer(handle);
-          fn(value);
-        };
-        handle = setTimer(() => settle(reject, new Error('create timeout')), CONFIG.voice.composeTimeoutMs);
-        Promise.resolve().then(() => d.createRecipe(name)).then((v) => settle(resolve, v), (e) => settle(reject, e));
-      });
+      const created = await withDeadline(d.createRecipe(name), CONFIG.voice.composeTimeoutMs, 'create timeout');
       if (!created) throw new Error('no recipe');
       say(fill(CONFIG.copy.createDone, { name: created.name, steps: created.steps.length, minutes: speakMinutes(created.minutes) }));
       d.open(created.id);
@@ -143,6 +157,50 @@ export function createHome(deps) {
       console.warn('[home] create recipe failed', error);
       say(CONFIG.copy.createFailed);
       return { type: 'unknown', name };
+    } finally {
+      busy = false;
+    }
+  }
+
+  // 「看看能做什么」（视觉辅助）：拍一张食材 → 模型认食材（只认名）→ 用菜谱库匹配 → 念出能做的菜。
+  // 只在用户开口时拍；没相机 / 没模型 / 超时 → 提示换说法，主页其余功能照常
+  async function scan() {
+    if (typeof d.scan !== 'function') {
+      say(CONFIG.copy.scanFailed);
+      return { type: 'failed' };
+    }
+    if (busy) {
+      say(CONFIG.copy.scanBusy);
+      return { type: 'busy' };
+    }
+    busy = true;
+    say(CONFIG.copy.scanAck);
+    try {
+      const raw = await withDeadline(d.scan(), CONFIG.vision.scanTimeoutMs, 'scan timeout');
+      const seen = [...new Set((Array.isArray(raw) ? raw : []).map((s) => String(s || '').trim()).filter(Boolean))];
+      if (!seen.length) {
+        say(CONFIG.copy.scanNothing);
+        return { type: 'scan', names: [], dishes: [] };
+      }
+      // 念的时候去掉盐 / 油 / 酱油这类常备品，最多念 6 个
+      const shown = seen.filter((n) => !CONFIG.vision.ignore.includes(n)).slice(0, SCAN_SPEECH_MAX).join('、');
+      const found = suggestByIngredients(recipes(), seen);
+      if (!found.length) {
+        say(fill(CONFIG.copy.scanNoMatch, { names: shown || seen.slice(0, SCAN_SPEECH_MAX).join('、') }));
+        scanned = [];
+        return { type: 'scan', names: seen, dishes: [] };
+      }
+      const dishes = found.slice(0, CONFIG.vision.maxSuggestions);
+      say(fill(CONFIG.copy.scanResult, { names: shown, dishes: dishes.map((f) => f.recipe.name).join('、') }));
+      scanned = dishes.map((f) => {
+        const memo = memoOf(f.recipe.id);
+        return { id: f.recipe.id, name: f.recipe.name, tags: f.recipe.tags || [], memo, meta: rowMeta(f.recipe, memo) };
+      });
+      return { type: 'scan', names: seen, dishes: dishes.map((f) => ({ id: f.recipe.id, name: f.recipe.name, coverage: f.coverage, matched: f.matched })) };
+    } catch (error) {
+      console.warn('[home] scan failed', error);
+      say(CONFIG.copy.scanFailed);
+      return { type: 'failed' };
     } finally {
       busy = false;
     }
@@ -157,6 +215,11 @@ export function createHome(deps) {
       const names = sortForHome(byTag(recipes(), command.tag), stats()).map((r) => r.name);
       say(homeCategorySpeech(command.tag, names));
       return { type: 'category', tag: command.tag, count: names.length };
+    }
+    if (command.id === 'scan') return scan();
+    if (command.id === 'look') {
+      say(CONFIG.copy.lookOnHome);
+      return { type: 'misheard' };
     }
     if (command.id === 'create') {
       if (d.authoring && d.authoring.start()) return { type: 'authoring' };

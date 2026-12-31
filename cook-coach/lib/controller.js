@@ -21,6 +21,7 @@ export const MIN_GESTURE_CONFIDENCE = CONFIG.gesture.minConfidence;
 export const ASK_TIMEOUT_MS = CONFIG.voice.askTimeoutMs;
 export const GENERATE_TIMEOUT_MS = CONFIG.voice.generateTimeoutMs;
 export const SUMMARY_TIMEOUT_MS = CONFIG.voice.summarizeTimeoutMs;
+export const LOOK_TIMEOUT_MS = CONFIG.vision.lookTimeoutMs;
 export const MAX_FREE_TIMER_MINUTES = CONFIG.timer.maxFreeMinutes;
 export const FINISH_TEXT = CONFIG.copy.finish;
 
@@ -56,6 +57,8 @@ export function initialView() {
     score: null,
     // 库里没有的菜正在用模型整理
     creating: false,
+    // 「看一眼」正在拍照 + 判熟没熟（视觉辅助）
+    looking: false,
   };
 }
 
@@ -67,6 +70,7 @@ export function initialView() {
  * @param {(opts: object) => Promise<string|null>} deps.listen 听一句
  * @param {() => boolean} deps.asrAvailable
  * @param {(question: string, ctx: object) => Promise<string|null>} [deps.ask] 「问一句」（第 2 周接入模型；缺省走降级）
+ * @param {(ctx: { recipe, stepIndex }) => Promise<{ verdict: string, text: string }>} [deps.look] 「看一眼」（视觉辅助；reject 时 error.unavailable = true 表示环境看不了）
  * @param {Storage} [deps.storage] 跟做记录存储
  * @param {() => number} [deps.now]
  * @param {Function} [deps.setTimer]
@@ -98,6 +102,8 @@ export function createController(deps) {
   // 库里没有的菜正在用模型整理；sessionSeq 用来丢弃「整理期间用户已经换了菜」的迟到结果
   let creating = false;
   let sessionSeq = 0;
+  // 「看一眼」进行中：不重复拍
+  let looking = false;
 
   // 菜谱库可以是数组，也可以是「每次取最新」的函数（自创菜谱入库后立刻可见）
   const recipeList = () => (typeof d.recipes === 'function' ? d.recipes() : d.recipes || builtinRecipes());
@@ -163,9 +169,10 @@ export function createController(deps) {
     if (state.phase === PHASES.PAUSED) hint = '已暂停 · 点头或说「继续」';
     else if (state.phase === PHASES.FINISHED) hint = '说「三分」打分 · 说「备注少盐」留调整 · 点头回主页';
     else if (state.creating) hint = '正在整理菜谱 · 计时照常';
+    else if (state.looking) hint = '看一眼中 · 稍等';
     else if (listening) hint = '在听 · 说指令、菜名或直接提问';
-    else if (state.isLast) hint = '点头出锅 · 摇头上一步';
-    else hint = '点头下一步 · 摇头上一步 · 可说「暂停」「还剩多久」';
+    else if (state.isLast) hint = '点头出锅 · 摇头上一步 · 可说「看一眼」';
+    else hint = '点头下一步 · 摇头上一步 · 可说「看一眼」「暂停」「还剩多久」';
     set({ hint });
   }
 
@@ -557,6 +564,60 @@ export function createController(deps) {
     if (state.tip) say(state.tip);
   }
 
+  // 「看一眼」（视觉辅助）：只在用户开口时拍一张锅中画面 → 模型对照本步「怎么判断到位」→ 念结论。
+  // 结论只是建议，推进与否永远由用户决定（食品安全）；没相机 / 没模型 / 没判出来 → 降级读要点；计时照常
+  async function look() {
+    if (state.phase === PHASES.FINISHED) {
+      say(CONFIG.copy.lookDone);
+      return false;
+    }
+    if (!activeRecipe()) return false;
+    if (looking) {
+      say(CONFIG.copy.lookBusy);
+      return false;
+    }
+    const fallback = (unavailable) => {
+      if (state.tip) say(`${unavailable ? CONFIG.copy.lookNone : CONFIG.copy.lookFallback}${state.tip}`);
+      else say(unavailable ? CONFIG.copy.lookNoneNoTip : CONFIG.copy.lookFallbackNoTip);
+    };
+    // 环境明摆着看不了（没相机能力 / 预览沙箱）：别先应一声再改口
+    if (typeof d.look !== 'function' || (typeof d.lookAvailable === 'function' && !d.lookAvailable())) {
+      fallback(true);
+      return false;
+    }
+    looking = true;
+    set({ looking: true });
+    renderHint();
+    say(CONFIG.copy.lookAck); // 相机 + 模型要几秒，灶台前得知道听到了
+    const seq = sessionSeq;
+    const stepIndex = state.stepIndex;
+    const lateFallback = (unavailable) => {
+      if (hidden || seq !== sessionSeq) return;
+      fallback(unavailable);
+    };
+    try {
+      const result = await timeoutAfter(
+        Promise.resolve().then(() => d.look({ recipe, stepIndex })),
+        LOOK_TIMEOUT_MS,
+        () => new Error('look timeout'),
+      );
+      if (hidden || seq !== sessionSeq) return false; // 页面已不可见或已换菜：不再抢着说话
+      const text = result && result.text ? String(result.text).trim() : '';
+      if (!text) throw Object.assign(new Error('empty verdict'), { unavailable: false });
+      // 看的这几秒里用户已经翻了步骤：说清是哪一步的结论，别让人以为说的是眼前这步
+      say(state.stepIndex === stepIndex ? text : fill(CONFIG.copy.lookStepPrefix, { n: stepIndex + 1 }) + text);
+      return true;
+    } catch (error) {
+      console.warn('[cc] look failed, degrading', error);
+      lateFallback(error && error.unavailable === true);
+      return false;
+    } finally {
+      looking = false;
+      set({ looking: false });
+      renderHint();
+    }
+  }
+
   // 「还剩多久」：只报当前步骤的计时器和自由计时器，别的步骤的不掺和
   function speakRemaining() {
     if (!recipe || state.phase === PHASES.FINISHED) return;
@@ -654,6 +715,8 @@ export function createController(deps) {
       case 'repeat': repeat(); break;
       case 'timer': if (!addTimer(command.minutes)) say(fill(CONFIG.copy.timerTooLong, { hours: MAX_FREE_TIMER_MINUTES / 60 })); break;
       case 'ask': askQuestion(command.text); break;
+      case 'look': look(); break;
+      case 'scan': say(CONFIG.copy.scanWhileCooking); break;
       case 'jump': jump(command.step - 1); break;
       case 'remaining': speakRemaining(); break;
       case 'preview': previewNext(); break;
@@ -814,6 +877,7 @@ export function createController(deps) {
     resume,
     repeat,
     addTimer,
+    look,
     keyUp,
     headGesture,
     voiceWakeup,

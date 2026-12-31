@@ -130,3 +130,19 @@ test('looksLikeDishName：短的纯中文像菜名；带疑问词 / 太长 / 带
   assert.equal(looksLikeDishName(''), false);
   assert.equal(looksLikeDishName(null), false);
 });
+
+// ───────── 视觉（辅助，2027-01-01）：看一眼熟没熟 / 看食材能做什么 ─────────
+
+test('视觉意图：「看一眼 / 熟了没 / 好了没」= look（跟做页看锅）；「看看能做什么 / 看看这些」= scan（主页看食材）', () => {
+  for (const t of ['看一眼', '看看', '看一下', '看下', '帮我看看', '看看熟了没', '熟了没', '熟没熟', '好了没', '好了没有', '看看怎么样', '看一眼。']) {
+    assert.deepEqual(matchCommand(t), { id: 'look', matched: true }, t);
+  }
+  for (const t of ['看看能做什么', '看看这些能做什么', '看看冰箱里能做什么', '看一下手里能做点啥', '看看这些', '看看这个', '看看能做什么菜', '看看这些食材可以做什么']) {
+    assert.deepEqual(matchCommand(t), { id: 'scan', matched: true }, t);
+  }
+  // 不撞车：带「看」的问法还是分类；问「怎么看」不是看锅，留给自由提问
+  assert.equal(matchCommand('看看有什么汤').id, 'category');
+  assert.equal(matchCommand('看看有什么菜').tag, '');
+  assert.equal(matchCommand('怎么看火候').matched, false);
+  assert.ok(HOTWORDS.includes('看一眼') && HOTWORDS.includes('能做什么'), '视觉说法进热词表');
+});

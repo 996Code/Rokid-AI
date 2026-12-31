@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LlmError, modelAvailable, parseJsonObject, clampSentences, answerQuestion, generateRecipe, summarize } from '../lib/llm.js';
+import { LlmError, modelAvailable, parseJsonObject, clampSentences, answerQuestion, generateRecipe, summarize, lookAtStep, classifyVerdict, listIngredients, parseStringList } from '../lib/llm.js';
 import { builtinRecipes } from '../lib/recipes.js';
 
 const g = globalThis;
@@ -103,4 +103,64 @@ test('summarize：一句话、补句号；用时 / 暂停 / 上次备注进提�
   assert.ok(user.includes('番茄炒蛋') && user.includes('12 分钟') && user.includes('暂停了 1 次') && user.includes('2 个计时到点') && user.includes('少盐'), user);
   g.__lmPrompt = '';
   await assert.rejects(summarize({ name: 'x' }), (e) => e.code === 'EMPTY_ANSWER');
+});
+
+// ───────── 视觉（辅助，2027-01-01）：看一眼熟没熟 / 看食材 ─────────
+
+test('lookAtStep：发一张图 + 当前步骤的到位标准；回答按开头归类 ok / not_yet / unsure；空回答 → EMPTY_ANSWER', async () => {
+  reset();
+  const recipe = builtinRecipes().find((r) => r.id === 'boiled-dumplings');
+  const photo = { dataUrl: 'data:image/jpeg;base64,QUJD', mime: 'image/jpeg', bytes: 3, width: 1024, height: 768 };
+  g.__lmPrompt = '还差点，饺子还没浮起来，再等一会儿。';
+  const r1 = await lookAtStep({ photo, recipe, stepIndex: 4 });
+  assert.equal(r1.verdict, 'not_yet');
+  assert.equal(r1.text, '还差点，饺子还没浮起来，再等一会儿。');
+  const system = g.__lmCreateOptions.initialPrompts[0].content;
+  assert.ok(system.includes('煮饺子') && system.includes('第 5 步') && system.includes('鼓鼓的'), '提示词里有菜名、步骤号和到位标准');
+  assert.ok(system.includes('看不准') && system.includes('宁可说看不准'), '安全边界写进提示词');
+  assert.ok(system.includes('有人'), '照片里有人的处理写进提示词');
+  const msg = g.__lmPrompts[0];
+  assert.equal(msg.role, 'user');
+  assert.equal(msg.content[0].type, 'text');
+  assert.equal(msg.content[1].type, 'image_url');
+  assert.equal(msg.content[1].image_url.url, 'data:image/jpeg;base64,QUJD', '照片以 data URL 发送');
+  g.__lmPrompt = '**到位了**，边缘金黄，可以翻面了。';
+  assert.equal((await lookAtStep({ photo, recipe, stepIndex: 0 })).verdict, 'ok');
+  g.__lmPrompt = '看不准，切开看看中间。';
+  assert.equal((await lookAtStep({ photo, recipe, stepIndex: 0 })).verdict, 'unsure');
+  g.__lmPrompt = '看起来不错。';
+  assert.equal((await lookAtStep({ photo, recipe, stepIndex: 0 })).verdict, 'unsure', '没有按规定开头的一律当看不准');
+  g.__lmPrompt = '   ';
+  await assert.rejects(lookAtStep({ photo, recipe, stepIndex: 0 }), (e) => e.code === 'EMPTY_ANSWER');
+  g.__lmAvailability = 'unavailable';
+  await assert.rejects(lookAtStep({ photo, recipe, stepIndex: 0 }), (e) => e.code === 'MODEL_UNAVAILABLE');
+  assert.equal(g.__lmDestroyed, 5);
+});
+
+test('classifyVerdict：按开头判断（「还没到位」不算到位）；parseStringList：数组去围栏、去杂、去重', () => {
+  assert.equal(classifyVerdict('到位了，可以下一步。'), 'ok');
+  assert.equal(classifyVerdict('好了，盛出吧。'), 'ok');
+  assert.equal(classifyVerdict('还没到位，再等半分钟。'), 'not_yet');
+  assert.equal(classifyVerdict('还差点火候。'), 'not_yet');
+  assert.equal(classifyVerdict('看不准。'), 'unsure');
+  assert.equal(classifyVerdict('这是一张桌子的照片。'), 'unsure');
+  assert.equal(classifyVerdict(''), 'unsure');
+  assert.deepEqual(parseStringList('["番茄", "鸡蛋", "番茄", "", "非常非常长的名字超过八个字了", 42, "葱"]'), ['番茄', '鸡蛋', '葱']);
+  assert.deepEqual(parseStringList('```json\n["五花肉"]\n```'), ['五花肉']);
+  assert.deepEqual(parseStringList('番茄、鸡蛋、青椒'), ['番茄', '鸡蛋', '青椒'], '不是 JSON 时按顿号 / 逗号切');
+  assert.deepEqual(parseStringList('看不清'), []);
+  assert.deepEqual(parseStringList(null), []);
+});
+
+test('listIngredients：发图要 JSON 数组；限 max；空结果抛 BAD_OUTPUT', async () => {
+  reset();
+  const photo = { dataUrl: 'data:image/jpeg;base64,QUJD' };
+  g.__lmPrompt = '["西红柿", "鸡蛋", "青椒", "盐", "生抽"]';
+  assert.deepEqual(await listIngredients({ photo, max: 3 }), ['西红柿', '鸡蛋', '青椒']);
+  const system = g.__lmCreateOptions.initialPrompts[0].content;
+  assert.ok(system.includes('最多 3 个') && system.includes('JSON 数组'), system);
+  assert.ok(system.includes('有人'), '照片里有人的处理写进提示词');
+  g.__lmPrompt = '看不清，没有食材。';
+  await assert.rejects(listIngredients({ photo }), (e) => e.code === 'BAD_OUTPUT');
+  assert.equal(g.__lmDestroyed, 2);
 });

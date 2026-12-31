@@ -155,3 +155,80 @@ test('主页数据：分类（有做过的菜时「常做」排最前）、按�
   assert.equal(soup.name, '紫菜蛋花汤');
   assert.equal(soup.meta, '8 分钟 · 5 步 · 5 种食材');
 });
+
+// ───────── 视觉（辅助，2027-01-01）：看看能做什么 ─────────
+
+// 假时钟：setTimer / clearTimer 可控（和 controller 测试同一套写法）
+function fakeClock() {
+  let seq = 0;
+  const pending = new Map();
+  return {
+    setTimer(fn, ms) { seq += 1; pending.set(seq, fn); return seq; },
+    clearTimer(id) { pending.delete(id); },
+    fireAll() { const fns = [...pending.values()]; pending.clear(); fns.forEach((fn) => fn()); },
+    get pendingCount() { return pending.size; },
+  };
+}
+
+test('主页「看看能做什么」：拍食材 → 认出的食材用菜谱库匹配 → 念出能做的菜，并出现「看到」分类；常备品不念；看的过程中不重复拍', async () => {
+  let release = null;
+  let calls = 0;
+  const { home, log } = makeHome({ scan: () => { calls += 1; return new Promise((r) => { release = r; }); } });
+  const pending = home.handle('看看能做什么');
+  await flush();
+  assert.equal(log.say.at(-1), '好，看着食材，稍等。');
+  assert.equal(home.busy, true);
+  assert.deepEqual(await home.handle('看看这些'), { type: 'busy' }, '看的过程中不重复拍');
+  assert.equal(log.say.at(-1), '正在看，稍等。');
+  release(['西红柿', '鸡蛋', '盐', '生抽', '蒜']);
+  const result = await pending;
+  assert.equal(calls, 1);
+  assert.equal(result.type, 'scan');
+  assert.deepEqual(result.names, ['西红柿', '鸡蛋', '盐', '生抽', '蒜']);
+  assert.equal(result.dishes[0].name, '番茄炒蛋', '西红柿 → 番茄；番茄炒蛋主料 100% 且用时最短');
+  assert.ok(result.dishes.some((x) => x.name === '番茄鸡蛋汤'));
+  assert.ok(result.dishes.length <= 3, '最多念三道');
+  assert.ok(log.say.at(-1).startsWith('看到西红柿、鸡蛋。可以做番茄炒蛋、'), log.say.at(-1)); // 蒜是配料，不念
+  assert.ok(log.say.at(-1).endsWith('，说菜名就开始。'));
+  assert.equal(home.busy, false);
+  // 「看到」分类排在「全部」后面，列表就是这几道；说菜名照常进
+  const tags = home.categories().map((c) => c.tag);
+  assert.equal(tags[0], '');
+  assert.equal(tags[1], '看到');
+  assert.deepEqual(home.rows('看到').map((r) => r.name), result.dishes.map((x) => x.name));
+  assert.equal(home.rows('看到')[0].meta.includes('分钟'), true);
+  assert.deepEqual(await home.handle('番茄炒蛋'), { type: 'open', id: 'tomato-egg' });
+});
+
+test('主页看食材的降级：没认出食材 / 库里没有能做的 / 看不了（没相机、没模型、超时）/ 主页说「看一眼」给引导', async () => {
+  const nothing = makeHome({ scan: async () => [] });
+  assert.deepEqual(await nothing.home.handle('看看能做什么'), { type: 'scan', names: [], dishes: [] });
+  assert.equal(nothing.log.say.at(-1), '没认出食材，离近一点，对着食材再说一次。');
+
+  const noMatch = makeHome({ scan: async () => ['榴莲', '椰浆'] });
+  assert.deepEqual(await noMatch.home.handle('看看冰箱里能做什么'), { type: 'scan', names: ['榴莲', '椰浆'], dishes: [] });
+  assert.equal(noMatch.log.say.at(-1), '看到榴莲、椰浆，库里还没有能用它们做的菜，说菜名试试。');
+  assert.equal(noMatch.home.categories().some((c) => c.tag === '看到'), false, '没有能做的就不出现「看到」分类');
+
+  const none = makeHome();
+  assert.deepEqual(await none.home.handle('看看能做什么'), { type: 'failed' });
+  assert.equal(none.log.say.at(-1), '看不了，说菜名，或者说「有什么汤」。');
+  const broken = makeHome({ scan: async () => { throw Object.assign(new Error('denied'), { code: 'CAMERA_DENIED' }); } });
+  assert.deepEqual(await broken.home.handle('看看这些'), { type: 'failed' });
+  assert.equal(broken.home.busy, false);
+
+  // 挂起不回：25 秒后按看不了处理，不留句柄
+  const clock = fakeClock();
+  const stuck = makeHome({ scan: () => new Promise(() => {}), setTimer: clock.setTimer, clearTimer: clock.clearTimer });
+  const pending = stuck.home.handle('看看能做什么');
+  await flush();
+  assert.equal(clock.pendingCount, 1);
+  clock.fireAll();
+  assert.deepEqual(await pending, { type: 'failed' });
+  assert.equal(stuck.home.busy, false);
+  assert.equal(stuck.log.say.at(-1), '看不了，说菜名，或者说「有什么汤」。');
+
+  const hint = makeHome();
+  assert.deepEqual(await hint.home.handle('看一眼'), { type: 'misheard' });
+  assert.equal(hint.log.say.at(-1), '这里没有在做的菜。说「看看能做什么」我可以看食材。');
+});

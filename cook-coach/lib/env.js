@@ -54,3 +54,8 @@ export function encodeBase64(binary) {
 export function imageBlobEncoder() {
   return pick(typeof createImageBlob === 'function' ? createImageBlob : undefined, 'createImageBlob') || null;
 }
+
+/** createImageBitmap：把 Blob 解码成 ImageBitmap（照片缩放用），没有时返回 null */
+export function imageBitmapDecoder() {
+  return pick(typeof createImageBitmap === 'function' ? createImageBitmap : undefined, 'createImageBitmap') || null;
+}
