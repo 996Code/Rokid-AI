@@ -74,6 +74,14 @@ export function createSpeaker({ voice = DEFAULT_VOICE, onCue, onSentenceStart, o
   let current = null; // { task, player, track, listener }
   let aborted = false;
   let runPromise = null;
+  let idle = false; // 队列空且还没 endInput：空闲中（长驻用法下不算忙）
+  // 长驻用法（跟做引擎：speaker 跟页面同生命周期、随时 push 新句子）下，空闲超过这么久就让循环退出，
+  // 不再每 60ms 空轮询；下次 push 会自动恢复。流式用法（push… → endInput → start）不受影响
+  const IDLE_EXIT_MS = 400;
+
+  function kick() {
+    if (!running && !cancelled && !runPromise) runPromise = run();
+  }
 
   // 当前句的字幕回调：优先用 cue 自带的 charIndex/charLength，缺失时回退为文本定位
   function currentSentenceCue(sentence) {
@@ -153,9 +161,11 @@ export function createSpeaker({ voice = DEFAULT_VOICE, onCue, onSentenceStart, o
   async function run() {
     running = true;
     aborted = false;
+    let idleSince = 0;
     try {
       while (!cancelled) {
         if (queue.length) {
+          idleSince = 0;
           const sentence = queue.shift();
           try {
             await speakSentence(sentence);
@@ -169,35 +179,45 @@ export function createSpeaker({ voice = DEFAULT_VOICE, onCue, onSentenceStart, o
         } else if (inputEnded) {
           break;
         } else {
+          if (!idleSince) {
+            idleSince = Date.now();
+            idle = true;
+          } else if (Date.now() - idleSince >= IDLE_EXIT_MS) {
+            break; // 空闲太久：退出循环，等下次 push 再启动
+          }
           await sleep(60);
         }
       }
     } finally {
       running = false;
+      runPromise = null;
       if (!cancelled && onEnd) onEnd();
     }
   }
 
   return {
-    get busy() { return running || queue.length > 0 || !inputEnded; },
-    // 流式推送：只放出已完整的句子，残余留在缓冲区
+    get busy() { return running || queue.length > 0 || (!inputEnded && !idle); },
+    // 流式推送：只放出已完整的句子，残余留在缓冲区；没在跑就自动启动
     push(text) {
       if (cancelled) return;
+      idle = false;
       buffer += String(text || '');
       const { complete, rest } = extractSentences(buffer);
       complete.forEach((s) => queue.push(s));
       buffer = rest;
+      kick();
     },
     // 输入结束：冲掉缓冲区残余
     endInput() {
       inputEnded = true;
+      idle = false;
       const tail = buffer.trim();
       buffer = '';
       if (isSpeech(tail)) queue.push(tail);
     },
-    // 开始播报；返回整体完成的 Promise
+    // 开始播报；返回整体完成的 Promise（长驻用法下：本次空闲时 resolve，之后 push 会再次启动）
     start() {
-      if (!running && !cancelled && !runPromise) runPromise = run();
+      kick();
       return runPromise || Promise.resolve();
     },
     stop() {

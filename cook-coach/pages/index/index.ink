@@ -50,7 +50,8 @@ export default {
       event.preventDefault();
       return;
     }
-    if (code === 'Enter' || code === 'GlobalHook') {
+    // GlobalHook 是每种镜腿操作都会附带的原始信号（单击 = GlobalHook + Enter），只认 Enter，否则会触发两次
+    if (code === 'Enter') {
       const target = this.data.focus >= 0 ? this.data.recipes[this.data.focus] : this.data.recipes[0];
       this.open(target.id);
       event.preventDefault();

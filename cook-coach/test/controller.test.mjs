@@ -2,7 +2,7 @@
 // 跑通「进入步骤 → 朗读 → 挂计时器 → 到点提醒 / 自动推进 → 暂停恢复 → 免手语音 / 手势 → 出锅写记录」。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createController, PHASES, initialView, TICK_MS, GESTURE_DEBOUNCE_MS, LISTEN_TIMEOUT_MS, FINISH_TEXT } from '../lib/controller.js';
+import { createController, PHASES, initialView, TICK_MS, GESTURE_DEBOUNCE_MS, LISTEN_TIMEOUT_MS, LISTEN_GUARD_MS, ASK_TIMEOUT_MS, FINISH_TEXT } from '../lib/controller.js';
 import { builtinRecipes, stepSpeech } from '../lib/recipes.js';
 import { HOTWORDS } from '../lib/commands.js';
 import { loadStats } from '../lib/stats.js';
@@ -454,6 +454,16 @@ test('问一句：第 1 周无模型 → 降级读步骤要点；有 ask 时朗�
   await bad.controller.voiceWakeup(); await flush();
   assert.ok(bad.log.speak.includes('先看步骤要点。'));
   assert.equal(bad.view.phase, PHASES.COOKING, '跟做不受影响');
+
+  // 模型挂起不回：8 秒后同样降级（假时钟驱动）
+  const slow = makeCook({ listen: () => '问一句，盐什么时候放', ask: () => new Promise(() => {}) });
+  slow.controller.load('tomato-egg');
+  const k = slow.log.speak.length;
+  await slow.controller.voiceWakeup(); await flush();
+  assert.equal(slow.log.speak.length, k, '挂起期间不说话');
+  await slow.clock.advance(ASK_TIMEOUT_MS);
+  assert.deepEqual(slow.log.speak.slice(k), ['先看步骤要点。', '蛋液打匀起小泡更蓬松。'], '降级读步骤要点（第 1 步有 tip）');
+  assert.equal(slow.clock.pendingCount, 0, '降级后不留句柄');
 });
 
 // ───────── 手势 ─────────
@@ -495,7 +505,8 @@ test('按键：确认/下 = 下一步，上 = 上一步；完成后确认 = 回�
   assert.equal(view.stepIndex, 1);
   assert.equal(controller.keyUp({ code: 'ArrowDown' }), true);
   assert.equal(view.stepIndex, 2);
-  assert.equal(controller.keyUp({ code: 'GlobalHook' }), true);
+  assert.equal(controller.keyUp({ code: 'GlobalHook' }), false, 'GlobalHook 不当确认');
+  assert.equal(controller.keyUp({ code: 'Enter' }), true);
   assert.equal(view.stepIndex, 3);
   assert.equal(controller.keyUp({ code: 'ArrowUp' }), true);
   assert.equal(view.stepIndex, 2);
@@ -507,6 +518,50 @@ test('按键：确认/下 = 下一步，上 = 上一步；完成后确认 = 回�
   assert.equal(controller.keyUp({ code: 'Enter' }), true);
   await flush();
   assert.deepEqual(log.nav, ['home']);
+});
+
+test('按键：GlobalHook 只是「镜腿被碰了」的原始信号，每种操作都会附带——跟做页不当确认用；GlobalHook+Enter 连发只进一步', () => {
+  // Studio 模拟器实测（2026-12-31）：单击派发 GlobalHook + Enter，向前滑动派发 GlobalHook + ArrowDown
+  const { controller, view } = makeCook();
+  controller.load('tomato-egg');
+  assert.equal(controller.keyUp({ code: 'GlobalHook' }), false, '单独的 GlobalHook 不处理');
+  assert.equal(view.stepIndex, 0);
+  assert.equal(controller.keyUp({ code: 'GlobalHook' }), false);
+  assert.equal(controller.keyUp({ code: 'Enter' }), true);
+  assert.equal(view.stepIndex, 1, '连发只进一步');
+  assert.equal(controller.keyUp({ code: 'GlobalHook' }), false);
+  assert.equal(controller.keyUp({ code: 'ArrowDown' }), true);
+  assert.equal(view.stepIndex, 2);
+  controller.jump(5);
+  controller.next();
+  assert.equal(view.phase, PHASES.FINISHED);
+  assert.equal(controller.keyUp({ code: 'GlobalHook' }), false, '出锅页同样不理 GlobalHook');
+});
+
+test('语音：ASR 挂起不响应时，超过保护时限自动解除「在听」，后续唤醒仍可用；迟到的结果被忽略', async () => {
+  // Studio 模拟器实测：会话路径卡在 getUserMedia 永不 resolve → 曾导致第一次唤醒后语音永久失效
+  const releases = [];
+  const { controller, view, clock } = makeCook({ listen: () => new Promise((r) => { releases.push(r); }) });
+  controller.load('tomato-egg');
+  assert.equal(controller.voiceWakeup(), true);
+  assert.equal(view.listening, true);
+  assert.equal(controller.voiceWakeup(), false, '在听时不重复唤醒');
+  await clock.advance(LISTEN_TIMEOUT_MS);
+  assert.equal(view.listening, true, '正常监听窗口内不打断');
+  await clock.advance(LISTEN_GUARD_MS);
+  assert.equal(view.listening, false, '超时解除');
+  assert.equal(view.phase, PHASES.COOKING);
+  assert.equal(view.stepIndex, 0, '超时不改变步骤');
+  assert.equal(controller.voiceWakeup(), true, '可以再次唤醒');
+  releases[0]('下一步'); // 上一次挂起的迟到结果
+  await flush(); await flush();
+  assert.equal(view.stepIndex, 0, '迟到结果被忽略');
+  assert.equal(view.listening, true, '第二次监听仍在进行');
+  releases[1]('上一步');
+  await flush(); await flush();
+  assert.equal(view.listening, false);
+  assert.equal(view.stepIndex, 0, '第 1 步的上一步是空操作，但结果被正常处理了');
+  assert.equal(view.heard, '上一步');
 });
 
 // ───────── 全流程集成 ─────────

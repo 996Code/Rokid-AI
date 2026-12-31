@@ -328,3 +328,24 @@ test('createSpeaker：voice 也可以直接传平台音色 ID（不被静默替�
     uninstallFakeSpeech();
   }
 });
+
+test('createSpeaker：长驻用法（不 endInput）——空闲一段时间后循环自行退出不再轮询；之后 push 自动恢复播放', async () => {
+  // 跟做引擎的 speaker 跟页面同生命周期，随时 push 新句子；曾经每 60ms 空轮询直到页面隐藏
+  const { log } = installFakeSpeech();
+  try {
+    const speaker = createSpeaker();
+    speaker.push('第一句。');
+    const first = speaker.start();
+    // 不调 endInput：播完后空闲 → 循环应自行结束，start() 的 promise 随之 resolve
+    await Promise.race([first, new Promise((_, reject) => setTimeout(() => reject(new Error('循环没有退出，仍在轮询')), 2500))]);
+    assert.deepEqual(log.map((l) => l.text), ['第一句。']);
+    assert.equal(speaker.busy, false, '空闲且没有待播内容时不该再算忙');
+    // 再 push 一句：自动恢复
+    speaker.push('第二句。');
+    await until(() => log.length === 2);
+    await until(() => speaker.busy === false);
+    assert.deepEqual(log.map((l) => l.text), ['第一句。', '第二句。']);
+  } finally {
+    uninstallFakeSpeech();
+  }
+});
