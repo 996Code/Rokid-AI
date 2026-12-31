@@ -56,7 +56,12 @@ Ink 页面/模块里 `globalThis` 是运行时逐步挂载属性的沙箱对象�
 - AIUI Studio（https://aiui.rokid.com，作者账号登录；2026-12-31 实测 v1.4.0）：顶部页签 `AIUI CODING / 代码 / 模拟调试 / 真机调试 / 提审`
   - **新建智能体**三入口：对话创建（AI Coding 生成，不是导入我们的代码）/ **本地导入**（原生目录选择框 `showDirectoryPicker(mode:'readwrite')`，浏览器自动化驱动不了，只能人选）/ **GitHub 导入**（支持 `https://github.com/<owner>/<repo>/tree/<ref>/<path>` 子目录；**它是未登录抓取，私有仓库会报「仓库不存在」**；导入是只读快照，不回写 GitHub，更新 = 重新导入）
   - **工程接入方式**：`cd cook-coach && npm run publish:studio` → 把 17 个运行文件推成孤儿分支 `studio`（不带 node_modules / 测试 / 文档 / skill）→ Studio 里 GitHub 导入 `https://github.com/996Code/Rokid-AI/tree/studio`
-  - **`.aix` 直传**入口在「提审」页签的「AIX 打包」区（「打包并保存」= 打云端工程 /「直接上传AIX包」= 传本地 `npm run pack` 产物）；提审表单：智能体图标 / 名称 / 版本号 / 应用类别（生活 / 工作 / 娱乐 / 学习）/ Agent ID / 意图描述；页内提示「提审前请先前往真机调试页面……进行 aix 打包」
+  - **`.aix` 直传**入口在「提审」页签的「AIX 打包」区（「打包并保存」= 打云端工程 /「直接上传AIX包」= 传本地 `npm run pack` 产物）
+  - **GitHub 导入受 Studio 服务端 IP 的未登录 API 配额限制**（报错「GitHub 限流或鉴权失败：API rate limit exceeded」），所有 Studio 用户共享，重新导入会间歇性失败，等它重置再试；所以日常迭代仍以本地 `npm run preview` 为主，Studio 只做上线前的官方环境复核
+  - **模拟调试**（2026-12-31 实测）：模拟器 = 480×352 设备屏（canvas，DOM 读不到文字、截图有滞后）+ 右侧「语音输入 / 镜腿操作（单击 / 双击 / 向前滑动 / 向后滑动）/ 摄像头 / 位置」+ 底部日志面板（DOM 文字，可靠，看 `[cc]` 日志用这个）。**单击 = 确认键**；TTS 报 `Host capability speech.synthesize is not configured`（预期，speaker 单句失败继续走，不崩）；「触发语音唤醒」后识别框可输入文字、「发送」= 模拟识别结果，页面会进入聆听态。**两个待复核的现象**：① 镜腿「向前滑动」一次从第 1 步跳到第 3 步，怀疑滑动同时派发 `GlobalHook` + `ArrowDown` 被 `keyUp` 当成两次下一步（主页上被 navigateTo 同路径幂等掩盖）；② 注入「上一步」没生效、日志显示走了「没听到 → 重复当前步骤」，怀疑模拟结果只送到简单 `SpeechRecognition`，而 `listenOnce` 先试热词会话路径、4 秒超时后才回退已错过。两者都要用带 `[cc] keyUp / wakeup` 日志的版本（studio 分支已有）在日志面板里复核，真机调优时同样看这两条
+  - 控件都在 **shadow DOM** 里：`document.querySelectorAll` 穿不透，要递归 `shadowRoot`；Playwright 定位器对菜单项常超时，用坐标点；`cua` 不支持右键
+  - **真机调试页签**表单（填完才能「打包并保存」）：智能体图标（1:1）、智能体名称 ≤50、版本号、应用类别（生活 / 工作 / 娱乐 / 学习）、Agent ID、意图描述 ≤500（目标场景 / 使用前提 / 典型用户问题）、权限依赖：麦克风（「Rokid 账号信息」仅获取手机号时勾选）、麦克风用途 ≤300、AIX 打包（设置 / 打包并保存 / 直接上传AIX包）
+  - **提审页签**表单（仅用于商店审核与展示）：功能介绍 ≤500、开场白 ≤500（Markdown）、**预览素材 3–5 个 JPG/PNG/MP4 且至少 1 图 + 1 视频**、小组件预览图、更新日志 ≤1000、提交审核；页内提示「提审前请先前往真机调试页面……进行 aix 打包」
   - 账户菜单里有**「样机申请」**真实入口（https://www.xmplus.cn/lite/10992112061662208 ）、开发者论坛、乐奇开放平台
   - 自动化注意：Playwright 定位器对 Studio 的下拉菜单项常点不到（超时），用截图取坐标点；`aix` CLI 没有 upload / publish 命令，进 Studio 只能走网页
 - 真机：Rokid AI App 推送，或 `npx aix install/launch-page/launch-widget`（走 ADB）；按键 = 上/下/确认/返回，「乐奇」语音唤醒，Page 内 `enableWorldAwareness()` → `onHeadGesture('nod'|'shake')`（置信度阈值 + 去抖）

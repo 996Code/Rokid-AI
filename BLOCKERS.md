@@ -8,9 +8,29 @@
 ### 待作者执行
 
 1. **申请样机（最紧急，先到先得）**：申请入口在 AIUI Studio 账户菜单「样机申请」→ https://www.xmplus.cn/lite/10992112061662208 （赛事页 https://spatialjoy.rokid.com ）—— 跟做引擎的语音 / 手势 / TTS / 到点提醒目前只在 Node 假实现和本地预览里验证过，**真机一项都没验**。样机不到位，「真机调优（01-13 ~ 01-18）」整个无法开始，01-19 的提审也会顺延。
-2. **AIUI Studio**：作者已登录，dev-agent 接管。云端工程走「GitHub 导入」（仓库已公开；dev-agent 维护只含运行文件的 `studio` 分支，地址 `https://github.com/996Code/Rokid-AI/tree/studio`）。**提审按钮**会先准备好材料再请作者确认，不自己点。
+2. **AIUI Studio**：作者已登录，dev-agent 接管。云端工程「996Code/Rokid-AI（草稿）」已通过 GitHub 导入建好并在模拟器里跑通主页 / 跟做页 / 倒计时 / 自动推进；更新走 `npm run publish:studio` → 重新导入 `https://github.com/996Code/Rokid-AI/tree/studio`（注意 Studio 服务端有 GitHub 未登录 API 配额限制，重导入会间歇性失败，等它重置）。**提审按钮**会先准备好材料再请作者确认，不自己点。
 3. 提交身份：`dev-agent <dev-agent@users.noreply.github.com>`；push 走 HTTPS（本机 SSH 密钥未被 GitHub 接受、`gh` 未安装）。要改邮箱告诉 dev-agent 即可。
 4. **你原来本地那份仓库**：main 的历史已被重写（去掉隐私文件后 force push），原目录需要 `git fetch && git reset --hard origin/main`（先确认没有未推送的改动），或重新 clone；隐私文件在那份目录里不受影响。
+5. **GitHub 上旧提交仍可按 SHA 访问一段时间**（`82ce770` 等旧对象，force push 后要等 GitHub 自己 GC 才消失，仓库公开到重写之间只有约 20 分钟）。如果要立刻彻底清掉：在 GitHub 上删掉仓库重建、再 `git push` 本地这份（dev-agent 可代推），或者联系 GitHub Support 清缓存。
+
+### Studio 提审 / 真机调试表单要填的材料（dev-agent 下个工作循环起草，按含标点口径卡字数；作者最终确认）
+
+| 表单 | 字段 | 上限 | 备注 |
+|---|---|---|---|
+| 真机调试 | 智能体图标 | 1:1 图片 | **需要作者定图**（dev-agent 可先出一张 1024×1024 的单绿风格占位图） |
+| 真机调试 | 智能体名称 | 50 | 「跟做教练」 |
+| 真机调试 | 意图描述 | 500 | 目标场景 / 使用前提 / 典型用户问题 |
+| 真机调试 | 麦克风用途 | 300 | 只声明 RECORD_AUDIO |
+| 提审 | 功能介绍 | 500 | 能力与适用场景 |
+| 提审 | 开场白 | 500 | Markdown |
+| 提审 | **预览素材** | 3–5 个，至少 1 图 + 1 视频 | **视频只能来自眼镜自带录屏（作者）**；截图 dev-agent 可从预览出 |
+| 提审 | 小组件预览图 | — | 「本周下厨」Widget 截图 |
+| 提审 | 更新日志 | 1000 | 按版本写 |
+
+### 待复核（dev-agent，下个工作循环；studio 分支已带 `[cc] keyUp / wakeup / gesture` 日志）
+
+- 镜腿「向前滑动」一次跳了两步（第 1 → 第 3）：怀疑滑动同时派发 `GlobalHook` + `ArrowDown`，`keyUp` 把两者都当下一步。若证实：cook 页不再把 `GlobalHook` 当确认（或在 300ms 内去重），主页不受影响（navigateTo 同路径幂等）
+- 语音注入「上一步」未生效，日志显示走了「没听到 → 重复当前步骤」：怀疑模拟结果只送到简单 `SpeechRecognition`，而 `listenOnce` 先试热词会话路径、超时才回退已错过。真机上要重点验「热词路径 vs 回退路径」哪条真的出结果（`docs/platform-notes.md` 坑 4）
 4. 真机到位后的真机验证（设备操作，作者执行；清单见下「真机验证清单」）+ **眼镜自带录屏**（提审硬性要求）。
 
 ### 需要产品决策（已按默认实现，不阻塞开发；不认可就改）
