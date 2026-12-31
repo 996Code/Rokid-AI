@@ -64,6 +64,7 @@ Ink 页面/模块里 `globalThis` 是运行时逐步挂载属性的沙箱对象�
   - **提审页签**表单（仅用于商店审核与展示）：功能介绍 ≤500、开场白 ≤500（Markdown）、**预览素材 3–5 个 JPG/PNG/MP4 且至少 1 图 + 1 视频**、小组件预览图、更新日志 ≤1000、提交审核；页内提示「提审前请先前往真机调试页面……进行 aix 打包」
   - 账户菜单里有**「样机申请」**真实入口（https://www.xmplus.cn/lite/10992112061662208 ）、开发者论坛、乐奇开放平台
   - 自动化注意：Playwright 定位器对 Studio 的下拉菜单项常点不到（超时），用截图取坐标点；`aix` CLI 没有 upload / publish 命令，进 Studio 只能走网页
+  - **GitHub 导入的自动化路径（2026-12-31 实测）**：`新建智能体` 按钮坐标点开 → 菜单项「GitHub 导入远程仓库」坐标点 → 地址输入框坐标点一下聚焦、**先 `Ctrl+A` 再** `cua.type` 填 `https://github.com/996Code/Rokid-AI/tree/studio`（输入框会保留上次的值，点进去光标落在中间，直接打字会把新地址插进旧地址里）→ 「确认导入」坐标点。导入弹窗不是 `[role=dialog]`，结果文字要用 `body.innerText` 在「GitHub 子目录导入」之后截取读；**导入完成后这段文字仍停在「处理中...」不更新**，要看截图（成功时弹窗直接消失、模拟器自动启动智能体）；失败时标题不变、按钮从「确认导入」变成「返回修改 / 关闭」，限流报错形如「GitHub 限流或鉴权失败：API rate limit exceeded for <Studio 服务端 IP>」，几分钟后重试通常就能过。弹窗关掉后 DOM 里还残留着菜单项和标题（`innerText` 仍读得到），判断状态以截图为准；刷新页面后 Studio 落在「AIUI CODING」页签，要先点「模拟调试」再点 ↻「重新运行智能体」（旁边 ⬇ 是「下载截图」，点错会往下载目录存一张设备截图）
 - 真机：Rokid AI App 推送，或 `npx aix install/launch-page/launch-widget`（走 ADB）；按键 = 上/下/确认/返回，「乐奇」语音唤醒，Page 内 `enableWorldAwareness()` → `onHeadGesture('nod'|'shake')`（置信度阈值 + 去抖）
 
 ## 文档工具链（对外材料）

@@ -9,6 +9,7 @@
 
 1. **申请样机（最紧急，先到先得）**：申请入口在 AIUI Studio 账户菜单「样机申请」→ https://www.xmplus.cn/lite/10992112061662208 （赛事页 https://spatialjoy.rokid.com ）—— 跟做引擎的语音 / 手势 / TTS / 到点提醒目前只在 Node 假实现和本地预览里验证过，**真机一项都没验**。样机不到位，「真机调优（01-13 ~ 01-18）」整个无法开始，01-19 的提审也会顺延。
 2. **AIUI Studio**：作者已登录，dev-agent 接管。云端工程「996Code/Rokid-AI（草稿）」已通过 GitHub 导入建好并在模拟器里跑通主页 / 跟做页 / 倒计时 / 自动推进；更新走 `npm run publish:studio` → 重新导入 `https://github.com/996Code/Rokid-AI/tree/studio`（注意 Studio 服务端有 GitHub 未登录 API 配额限制，重导入会间歇性失败，等它重置）。**提审按钮**会先准备好材料再请作者确认，不自己点。
+   - ✅ 带 `data/` 的数据层版本（`studio@461af20` ↔ main@`278b1c6`）已于 2026-12-31 21:28 重新导入并在模拟器里验过：文件树里有 `data/config.js` + `data/recipes/`（4 个文件，模板和 README 没带进去）；主页从 `data/` 列出 3 道菜；进跟做页后第 2 步显示的是数据层新加的要点，10 秒计时到点自动推进；日志只有模拟器没有 TTS 的预期告警。（第一次导入撞了 GitHub 限流，几分钟后重试成功——限流是间歇性的，不用等太久）
 3. 提交身份：`dev-agent <dev-agent@users.noreply.github.com>`；push 走 HTTPS（本机 SSH 密钥未被 GitHub 接受、`gh` 未安装）。要改邮箱告诉 dev-agent 即可。
 4. **你原来本地那份仓库**：main 的历史已被重写（去掉隐私文件后 force push），原目录需要 `git fetch && git reset --hard origin/main`（先确认没有未推送的改动），或重新 clone；隐私文件在那份目录里不受影响。
 5. **GitHub 上旧提交仍可按 SHA 访问一段时间**（`82ce770` 等旧对象，force push 后要等 GitHub 自己 GC 才消失，仓库公开到重写之间只有约 20 分钟）。如果要立刻彻底清掉：在 GitHub 上删掉仓库重建、再 `git push` 本地这份（dev-agent 可代推），或者联系 GitHub Support 清缓存。
