@@ -13,6 +13,7 @@
     "pack": "node -e \"require('node:fs').mkdirSync('dist',{recursive:true})\" && aix pack . -o dist/cook-coach.aix",
     "export:studio": "node docs/export-studio.mjs",
     "publish:studio": "node docs/export-studio.mjs --push",
+    "data:check": "node docs/check-data.mjs",
     "verify": "npm run check && npm test"
   },
   "keywords": [],

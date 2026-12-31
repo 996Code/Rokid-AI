@@ -14,13 +14,22 @@ const repoDir = resolve(projectDir, '..');
 const outDir = resolve(projectDir, '..', '..', 'cook-coach-studio');
 const branch = 'studio';
 
-// 与 aix pack 的收录范围一致：按 app.json 的声明 + lib 目录推导，新增页面 / 组件时无需改这里
+// 与 aix pack 的收录范围一致：按 app.json 的声明 + lib / data 目录推导，新增页面 / 组件 / 菜谱时无需改这里
+function walkJs(dir, out) {
+  for (const entry of readdirSync(join(projectDir, dir), { withFileTypes: true })) {
+    const rel = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) walkJs(rel, out);
+    else if (entry.name.endsWith('.js') && !entry.name.startsWith('_')) out.push(rel);
+  }
+}
+
 function runtimeFiles() {
   const app = JSON.parse(readFileSync(join(projectDir, 'app.json'), 'utf8'));
   const files = ['app.js', 'app.json'];
   for (const page of app.pages || []) files.push(`${page}.ink`);
   for (const widget of app.widgets || []) files.push(`${widget.path}.ink`);
   for (const entry of readdirSync(join(projectDir, 'lib'))) if (entry.endsWith('.js')) files.push(`lib/${entry}`);
+  walkJs('data', files); // 菜谱 + 配置；_template.js 之类下划线开头的不导出
   return files;
 }
 

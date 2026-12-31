@@ -1,8 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  validateRecipe, validateRecipeList, builtinRecipes, matchDish, formatStep, totalSeconds, timersOf, stepSpeech, RECIPE_STORAGE_KEY,
+  validateRecipe, validateRecipeList, builtinRecipes, matchDish, formatStep, totalSeconds, timersOf, stepSpeech,
+  lintRecipe, lintRecipeList, RECIPE_STORAGE_KEY,
 } from '../lib/recipes.js';
+import { RECIPES } from '../data/recipes/index.js';
+import { CONFIG, fill } from '../data/config.js';
 
 test('内置菜谱全部通过校验且 id 唯一', () => {
   assert.equal(validateRecipeList(builtinRecipes()), null);
@@ -88,4 +91,65 @@ test('stepSpeech：朗读文本按句切（TTS 按句末标点出队），带步
   assert.equal(stepSpeech(recipe.steps[0], 0, 6), '第 1 步，番茄切块，鸡蛋加少许盐打散。蛋液打匀起小泡更蓬松。');
   assert.equal(stepSpeech(recipe.steps[2], 2, 6), '第 3 步，炒鸡蛋至定型盛出，大火。八成熟就盛，回锅再熟不显瘦老。');
   assert.equal(stepSpeech({ action: '装盘' }, 5, 6), '第 6 步，装盘。');
+});
+
+// ───────── 数据层：配置驱动的默认值、按步覆盖、内容 lint ─────────
+
+test('timersOf：到点推进的默认值来自 config，可按步覆盖；显式 timers[] 不受 config 影响', () => {
+  assert.equal(CONFIG.step.advanceOnDone, true, '当前默认：简写步骤到点自动推进（手册「自动 next」）');
+  assert.equal(timersOf({ action: '炒', seconds: 60 })[0].advanceOnDone, true);
+  assert.equal(timersOf({ action: '炒', seconds: 60 }, { advanceOnDone: false })[0].advanceOnDone, false, '调用方可覆盖默认');
+  assert.equal(timersOf({ action: '炖', seconds: 600, advanceOnDone: false })[0].advanceOnDone, false, '步骤级覆盖优先');
+  assert.equal(timersOf({ action: '炖', seconds: 600, advanceOnDone: false }, { advanceOnDone: true })[0].advanceOnDone, false);
+  assert.equal(timersOf({ action: '炖', timers: [{ seconds: 60 }] }, { advanceOnDone: true })[0].advanceOnDone, false, '显式 timers 永远按写的来');
+  // schema：步骤级 advanceOnDone 必须是布尔，且不能与 timers[] 同用
+  const ok = builtinRecipes()[0];
+  const withStep = (step) => ({ ...ok, steps: [{ action: '切' }, step] });
+  assert.match(validateRecipe(withStep({ action: '炖', seconds: 60, advanceOnDone: 'yes' })), /advanceOnDone/);
+  assert.match(validateRecipe(withStep({ action: '炖', timers: [{ seconds: 60 }], advanceOnDone: true })), /写在每个计时器里/);
+});
+
+test('fill：占位符替换，缺失的键原样保留', () => {
+  assert.equal(fill('第 {step} 步，{remind}', { step: 3, remind: '时间到' }), '第 3 步，时间到');
+  assert.equal(fill('好，定时 {minutes} 分钟', { minutes: 2 }), '好，定时 2 分钟');
+  assert.equal(fill('{missing} 保持', {}), '{missing} 保持');
+});
+
+// 一份「合格」的菜谱：所有 lint 规则都不该报
+const CLEAN = {
+  id: 'clean', name: '干净菜', tags: ['快手'], minutes: 10,
+  ingredients: [{ name: '蛋', amount: '2 个' }, { name: '盐', amount: '少许' }],
+  steps: [
+    { action: '蛋打散加盐', tip: '打匀' },
+    { action: '下锅炒', seconds: 60, heat: '大火', tip: '定型就盛' },
+    { action: '出锅' },
+  ],
+  qa: [{ q: '老了怎么办', a: '早点盛。' }],
+};
+
+test('lintRecipe：合格菜谱零告警；每条内容规则各自触发', () => {
+  assert.deepEqual(lintRecipe(CLEAN), { errors: [], warnings: [] });
+  const w = (patch) => lintRecipe({ ...CLEAN, ...patch }).warnings.join(' | ');
+  assert.match(w({ steps: [{ action: '蛋打散加盐', tip: '打匀' }, { action: '下锅炒', seconds: 60 }, { action: '出锅' }] }), /steps\[1\] 有计时但没有 tip/);
+  assert.match(w({ steps: [{ action: 'x'.repeat(27), tip: '打匀' }, { action: '下锅炒', seconds: 60, heat: '大火', tip: '定型' }, { action: '出锅' }] }), /action 27 字/);
+  assert.match(w({ steps: [{ action: '蛋打散加盐', tip: 't'.repeat(41) }, { action: '下锅炒', seconds: 60, heat: '大火', tip: '定型' }, { action: '出锅' }] }), /tip 41 字/);
+  assert.match(w({ minutes: 0.5 }), /minutes=0.5 小于计时总和/);
+  assert.match(w({ ingredients: [...CLEAN.ingredients, { name: '糖', amount: '1 勺' }] }), /食材「糖」没有出现在任何步骤/);
+  assert.match(w({ tags: ['神秘标签'] }), /tags 不在词表里/);
+  assert.match(w({ qa: [] }), /没有 qa/);
+  assert.match(w({ steps: [{ action: '蛋打散加盐', tip: '打匀' }, { action: '炖', timers: [{ seconds: 60 }, { seconds: 120 }], tip: '别开盖' }, { action: '出锅' }] }), /每个都要有 label/);
+  assert.match(w({ steps: [{ action: '蛋打散加盐', tip: '打匀' }, { action: '出锅' }] }), /步骤数 2/);
+  // schema 错误 → 直接算 error，不再往下 lint
+  assert.match(lintRecipe({ ...CLEAN, id: 'Bad Id' }).errors[0], /id/);
+  assert.deepEqual(lintRecipe({ ...CLEAN, id: 'Bad Id' }).warnings, []);
+});
+
+test('lintRecipeList：菜名重复算 error；告警带菜谱 id；内置菜谱全部干净', () => {
+  const { errors, warnings } = lintRecipeList([{ ...CLEAN }, { ...CLEAN, id: 'clean-2' }, { ...CLEAN, id: 'no-qa', name: '另一道', qa: [] }]);
+  assert.match(errors[0], /name 重复：干净菜/);
+  assert.deepEqual(warnings.map((x) => x.id), ['no-qa']);
+  assert.equal(errors.length, 1);
+  assert.equal(warnings.length, 1);
+  // 内置 3 道菜是数据层的样板，必须 0 error 0 warning
+  assert.deepEqual(lintRecipeList(RECIPES), { errors: [], warnings: [] });
 });

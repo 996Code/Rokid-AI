@@ -2,9 +2,10 @@
 // 存储为唯一真相源（cc.stats.v1），页面与 Widget 之间不直接通信。存储通过参数注入，默认取运行时 localStorage。
 import { getStorage } from './env.js';
 import { STATS_STORAGE_KEY } from './recipes.js';
+import { CONFIG } from '../data/config.js';
 
 export { STATS_STORAGE_KEY };
-export const MAX_HISTORY = 200;
+export const MAX_HISTORY = CONFIG.stats.maxHistory;
 
 function getStore(storage) {
   return storage || getStorage();

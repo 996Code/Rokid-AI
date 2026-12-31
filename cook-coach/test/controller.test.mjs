@@ -153,7 +153,7 @@ test('next/prev/jump：边界校验；进入带 seconds 的步骤自动挂计时
   assert.equal(view.stepIndex, 1);
   assert.equal(view.stepText, '热锅倒油，倒入蛋液');
   assert.equal(view.heat, '大火');
-  assert.equal(view.tip, '');
+  assert.equal(view.tip, '油面微微起波纹就倒蛋液');
   assert.equal(view.canPrev, true);
   assert.equal(view.timers.length, 1);
   assert.equal(view.timers[0].title, '计时');
@@ -164,7 +164,7 @@ test('next/prev/jump：边界校验；进入带 seconds 的步骤自动挂计时
   const spoken = log.speak.length;
   controller.next(); controller.prev();
   assert.equal(view.stepIndex, 1);
-  assert.equal(log.speak.length, spoken + 3, '重新进入会重新朗读（第 3 步 2 句 + 第 2 步 1 句）');
+  assert.equal(log.speak.length, spoken + 4, '重新进入会重新朗读（第 3 步 2 句 + 第 2 步 2 句）');
   controller.jump(4); assert.equal(view.stepIndex, 4);
   controller.jump(99); assert.equal(view.stepIndex, 5, '越界夹到最后一步');
   controller.jump(-3); assert.equal(view.stepIndex, 0, '越界夹到第一步');
@@ -372,12 +372,12 @@ test('语音：唤醒 → 监听（带热词）→ 分发各指令；未命中 �
 
   const n = log.speak.length;
   await controller.voiceWakeup(); await flush();
-  assert.deepEqual(log.speak.slice(n), ['第 2 步，热锅倒油，倒入蛋液，大火。'], '重复一遍');
+  assert.deepEqual(log.speak.slice(n), ['第 2 步，热锅倒油，倒入蛋液，大火。', '油面微微起波纹就倒蛋液。'], '重复一遍');
   await controller.voiceWakeup(); await flush();
   assert.equal(view.free.remain, '1:00', '定时 1 分钟');
   const m = log.speak.length;
   await controller.voiceWakeup(); await flush();
-  assert.deepEqual(log.speak.slice(m), ['第 2 步，热锅倒油，倒入蛋液，大火。'], '没说指令 → 重复当前步骤');
+  assert.deepEqual(log.speak.slice(m), ['第 2 步，热锅倒油，倒入蛋液，大火。', '油面微微起波纹就倒蛋液。'], '没说指令 → 重复当前步骤');
   assert.equal(view.heard, '随便说点什么');
   assert.equal(log.listen.length, 6);
 });

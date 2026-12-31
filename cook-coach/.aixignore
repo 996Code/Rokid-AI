@@ -18,3 +18,7 @@ test/
 skills-lock.json
 AGENTS.md
 .DS_Store
+
+# data/ 里只有菜谱和配置要进包；作者指南与模板不带
+data/README.md
+data/recipes/_template.js

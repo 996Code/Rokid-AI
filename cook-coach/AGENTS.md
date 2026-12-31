@@ -8,10 +8,10 @@ Rokid AIUI 智能体 · Spatial Joy 2026 Rokid AI 赛道 · **策划案已过审
 
 ## 当前状态（交接基线，2026-12-31）
 
-- ✅ 策划案过审；工程骨架：`aix check` 0 诊断，`npm test` 54 个测试全绿（基线 26 + 跟做引擎 28）
+- ✅ 策划案过审；工程骨架：`aix check` 0 诊断，`npm test` 64 个测试全绿（基线 26 + 跟做引擎 34 + 数据层 4）
 - ✅ **跟做引擎第 1 周已上线（2026-12-31，dev-agent）**：`lib/controller.js`（状态机 idle/cooking/paused/finished + 多计时器 + 暂停/继续 + hide/show 墙钟语义 + 免手语音 + 手势 + 按键）、`lib/platform.js`（生产装配）、`lib/stats.js`（cc.stats.v1 读写）；cook 页已改为薄适配；主页支持说菜名直达 + 本周次数；Widget 走同一份存储。3 道内置菜谱可完整跟做到出锅（`test/controller.test.mjs` 全流程集成测试），`npm run preview` 已过状态
 - ✅ 可复用底盘（来自已验证的姊妹工程，全部有测试）：`lib/timers.js`（定时器）、`lib/env.js`（平台全局）、`lib/util.js`（withTimeout / formatClock）、`lib/tts.js`（逐句合成 + 逐词字幕）、`lib/asr.js`（热词路径 + 回退）、`lib/nav.js`
-- ✅ `lib/recipes.js`（schema + 校验 + 3 道示例菜谱；步骤计时器支持 `seconds` 简写或 `timers[]` 0–2 个，见 `timersOf`）、`lib/commands.js`（免手指令 + 中文数字定时解析）
+- ✅ **数据层（2026-12-31，dev-agent）**：`data/recipes/` 一菜一文件（目前 3 道）+ `data/config.js`（全部可调参数与播报文案）+ `data/README.md`（作者指南）+ `npm run data:check`（schema + 内容 lint + 清单核对）；`lib/recipes.js` 只剩 schema / 校验 / lint / 匹配（步骤计时器支持 `seconds` 简写或 `timers[]` 0–2 个，见 `timersOf`）、`lib/commands.js`（免手指令 + 中文数字定时解析）
 - ❌ 未开发：第 2 周的菜谱扩容 / 问一句接模型 / 自创菜谱 / 复做记忆；真机调优；提审材料
 - ⚠️ 引擎的媒体与手势效果只在 Node 假实现里验证过，**真机一项都没验**（清单见「开发计划 · 真机调优」和仓库根目录 `BLOCKERS.md`）
 
@@ -33,6 +33,7 @@ Rokid AIUI 智能体 · Spatial Joy 2026 Rokid AI 赛道 · **策划案已过审
 5. **新功能先写测试再写实现**；每次改动后 `npm run verify`（= `aix check` 必须 0 诊断 + 测试全绿）。
 6. **权限最小化**：目前只声明 `RECORD_AUDIO`。不要加 CAMERA/GEOLOCATION（用不到，审核会问）。改 `app.json` 后重启预览。
 7. **单次运行的指令状态**（如 ASR 会话失败标记）要有 reset 导出，测试间互不污染（参考 `resetAsrState`）。
+8. **数据与逻辑分离**：菜谱在 `data/recipes/`（一菜一文件，`index.js` 登记），可调参数与播报文案在 `data/config.js`，作者指南在 `data/README.md`。改菜谱 / 调阈值只改 `data/`，`lib/` 不放魔法数字和文案。加菜或改菜后跑 `npm run data:check`（schema + 内容 lint + 清单核对），内置菜谱必须 0 error 0 warning（有测试守着）。Ink 运行时没有文档化的 JSON 模块导入，所以数据用纯数据 JS 模块。
 
 ## 主链路设计要求（跟做引擎）
 
@@ -70,7 +71,9 @@ Node ≥ 20。`npm install` 后：
 ```bash
 npm run verify    # aix check（必须 0 诊断）+ node --test
 npm run preview   # 本地 Ink 运行时预览（浏览器，带眼镜按键模拟）
+npm run data:check  # 菜谱数据体检：schema + 内容 lint + index.js 登记核对（--strict 把告警也算失败）
 npm run pack      # dist/cook-coach.aix
+node docs/export-studio.mjs --push   # 推送孤儿分支 studio 给 AIUI Studio 导入（只含运行文件）
 ```
 
 预览沙箱**没有**真实 TTS/ASR/模型/手势——渲染、按键、路由、计时、状态流转可以完整验证，其余在 Node 集成测试里用假实现验证，真实效果等真机。
