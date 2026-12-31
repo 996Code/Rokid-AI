@@ -1,10 +1,10 @@
 # 跟做教练 (Cook Coach) — 开发主战场
 
-Rokid AIUI 智能体 · Spatial Joy 2026 Rokid AI 赛道 · **策划案已过审（2026-12-31）**，作者：尹锦涛（个人参赛，作品类型：生活）。
+Rokid AIUI 智能体 · Spatial Joy 2026 Rokid AI 赛道 · **策划案已过审（2026-12-31）**，作者：仓库所有者（个人参赛，作品类型：生活）。
 
 把一道菜从开火陪到出锅：说菜名 → 眼前分步显示 + 语音朗读 + 自动计时 → 点头/摇头/免手语音推进 → 完成收藏复做。**主链路零模型依赖**（内置菜谱库 + 状态机 + 多计时器）；LanguageModel 只做「问一句 / 自创菜谱 / 一句话小结」三个可降级的文本入口。
 
-策划案：`docs/跟做教练-作品策划案.docx`（生成：`node docs/make-proposal.mjs`，生成后用 docx 插件 `add_toc_placeholders.py --auto` 补目录）。
+策划案：`docs/跟做教练-作品策划案.docx`（生成：`node docs/make-proposal.mjs`，生成后用 docx 插件 `add_toc_placeholders.py --auto` 补目录）——**仓库已公开，策划案与生成脚本只留本地、不入库**（`.git/info/exclude`）。
 
 ## 当前状态（交接基线，2026-12-31）
 

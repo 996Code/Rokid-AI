@@ -7,9 +7,10 @@
 
 ### 待作者执行
 
-1. **申请样机（最紧急，先到先得）**：https://spatialjoy.rokid.com —— 跟做引擎的语音 / 手势 / TTS / 到点提醒目前只在 Node 假实现和本地预览里验证过，**真机一项都没验**。样机不到位，「真机调优（01-13 ~ 01-18）」整个无法开始，01-19 的提审也会顺延。
-2. **AIUI Studio 登录**（https://aiui.rokid.com ）：登录后 dev-agent 可接管工程同步 / 模拟调试 / 真机调试推送。**提审按钮**会先准备好材料再请作者确认，不自己点。
-3. 提交身份：`dev-agent <dev-agent@users.noreply.github.com>`；push 走 HTTPS（本机 SSH 公钥 `~/.ssh/id_ed25519` 指纹 `SHA256:qhuyPhgv…Jzw` 被 GitHub 拒绝，`gh` 未安装）。要改邮箱或修 SSH 告诉我即可。
+1. **申请样机（最紧急，先到先得）**：申请入口在 AIUI Studio 账户菜单「样机申请」→ https://www.xmplus.cn/lite/10992112061662208 （赛事页 https://spatialjoy.rokid.com ）—— 跟做引擎的语音 / 手势 / TTS / 到点提醒目前只在 Node 假实现和本地预览里验证过，**真机一项都没验**。样机不到位，「真机调优（01-13 ~ 01-18）」整个无法开始，01-19 的提审也会顺延。
+2. **AIUI Studio**：作者已登录，dev-agent 接管。云端工程走「GitHub 导入」（仓库已公开；dev-agent 维护只含运行文件的 `studio` 分支，地址 `https://github.com/996Code/Rokid-AI/tree/studio`）。**提审按钮**会先准备好材料再请作者确认，不自己点。
+3. 提交身份：`dev-agent <dev-agent@users.noreply.github.com>`；push 走 HTTPS（本机 SSH 密钥未被 GitHub 接受、`gh` 未安装）。要改邮箱告诉 dev-agent 即可。
+4. **你原来本地那份仓库**：main 的历史已被重写（去掉隐私文件后 force push），原目录需要 `git fetch && git reset --hard origin/main`（先确认没有未推送的改动），或重新 clone；隐私文件在那份目录里不受影响。
 4. 真机到位后的真机验证（设备操作，作者执行；清单见下「真机验证清单」）+ **眼镜自带录屏**（提审硬性要求）。
 
 ### 需要产品决策（已按默认实现，不阻塞开发；不认可就改）

@@ -6,7 +6,7 @@ Rokid AIUI 智能体 · Spatial Joy 2026 Rokid AI 赛道参赛作品（娱乐类
 
 六种风格：足球解说 / 动物世界 / 舌尖上的 / 走近科学 / 武侠小说 / 新闻联播，各有独立人设 prompt 与平台音色。
 
-完整策划案：`docs/生活解说员-作品策划案.docx`（由 `docs/make-proposal.mjs` 生成：`node docs/make-proposal.mjs`，生成后需用 docx skill 的 `add_toc_placeholders.py --auto` 补目录占位再跑 `postcheck.py`）。
+完整策划案：`docs/生活解说员-作品策划案.docx`（由 `docs/make-proposal.mjs` 生成：`node docs/make-proposal.mjs`，生成后需用 docx skill 的 `add_toc_placeholders.py --auto` 补目录占位再跑 `postcheck.py`）。**仓库已公开：策划案 / 介绍 PPT / `提审材料.md` 及其生成脚本只留本地、不入库**（`.git/info/exclude`）；下文提到这些路径的地方，新 clone 里都没有，需要时向作者要。
 
 ## 技术栈
 

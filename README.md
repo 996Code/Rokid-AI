@@ -1,21 +1,25 @@
-# Rokid-AI · Spatial Joy 2026 参赛项目仓库
+# Rokid-AI · Spatial Joy 2026 参赛作品
 
-作者：尹锦涛（个人参赛）· AI 赛道（AIUI 智能体）· **两份策划案均已过审（2026-12-31）**
+Rokid 眼镜（AIUI / Ink 运行时）上的两个智能体工程。
 
-| 项目 | 状态 | 说明 |
-|---|---|---|
-| [`cook-coach/`](cook-coach/) | 🔨 **开发主战场** | 跟做教练——厨房免手跟做智能体（生活类）。骨架就绪（0 诊断 / 26 测试），开发计划见其 `AGENTS.md` |
-| [`life-commentator/`](life-commentator/) | ✅ v0.1 冻结待真机 | 生活解说员——六种风格 + 连续直播的娱乐解说智能体（娱乐类）。67 测试全绿、已打包，等样机验证 |
-| ~~street-guide~~ | ❌ 策划案被拒，不入库 | 街景讲解员：审核意见「完全依赖多模态模型返回 / 与官方 AI 助手重叠度极高」。可复用代码已收割进 cook-coach（本地仍有备份） |
+| 工程 | 说明 |
+|---|---|
+| [`cook-coach/`](cook-coach/) | **跟做教练**（生活类）——厨房免手跟做：说菜名，眼镜逐步显示 + 语音朗读 + 自动计时，点头 / 摇头 / 语音推进，从开火陪到出锅。主链路零模型依赖（内置菜谱库 + 状态机 + 多计时器） |
+| [`life-commentator/`](life-commentator/) | **生活解说员**（娱乐类）——把眼前正在发生的事解说成足球赛事、动物世界、美食纪录片、新闻联播等六种风格，支持连续直播与名场面收藏 |
 
-## 给接手开发的重磅上下文
+## 开发
 
-1. **先读根目录 [`AGENTS.md`](AGENTS.md)**——24 小时接手开发的操作手册（工作流、红线、验收标准）。
-2. 平台深坑与验证方法：[`docs/platform-notes.md`](docs/platform-notes.md)
-3. 赛事背景、时间线、审核反馈、榜单调研：[`docs/competition.md`](docs/competition.md)
+Node ≥ 20。每个工程目录内：
 
-## 提交纪律
+```bash
+npm install
+npm run verify    # aix check（必须 0 诊断）+ node --test
+npm run preview   # 本地 Ink 运行时预览（浏览器，带眼镜按键模拟）
+npm run pack      # dist/<工程名>.aix
+```
 
-- 本仓库直接 push（main 分支），commit message 用中文、说清 why
-- `node_modules/`、`dist/` 不入库；`.aixignore` 已配置好打包排除
-- 时间红线：**2027-01-28 18:00** 前完成商店提审 + 赛事系统材料提交
+平台要点与深坑见 [`docs/platform-notes.md`](docs/platform-notes.md)；各工程的开发约定与测试写法见其目录下的 `AGENTS.md`。
+
+## 提交约定
+
+直接 push `main`，commit message 用中文、说清 why；`node_modules/`、`dist/` 不入库。

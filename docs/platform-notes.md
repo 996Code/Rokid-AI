@@ -53,12 +53,17 @@ Ink 页面/模块里 `globalThis` 是运行时逐步挂载属性的沙箱对象�
 
 ## 在线/真机
 
-- AIUI Studio（https://aiui.rokid.com，作者账号登录）：浏览器 IDE + 在线运行时预览（= 本地 preview 的云端版）+ 绑定工程直接提审商店
+- AIUI Studio（https://aiui.rokid.com，作者账号登录；2026-12-31 实测 v1.4.0）：顶部页签 `AIUI CODING / 代码 / 模拟调试 / 真机调试 / 提审`
+  - **新建智能体**三入口：对话创建（AI Coding 生成，不是导入我们的代码）/ **本地导入**（原生目录选择框 `showDirectoryPicker(mode:'readwrite')`，浏览器自动化驱动不了，只能人选）/ **GitHub 导入**（支持 `https://github.com/<owner>/<repo>/tree/<ref>/<path>` 子目录；**它是未登录抓取，私有仓库会报「仓库不存在」**；导入是只读快照，不回写 GitHub，更新 = 重新导入）
+  - **工程接入方式**：`cd cook-coach && npm run publish:studio` → 把 17 个运行文件推成孤儿分支 `studio`（不带 node_modules / 测试 / 文档 / skill）→ Studio 里 GitHub 导入 `https://github.com/996Code/Rokid-AI/tree/studio`
+  - **`.aix` 直传**入口在「提审」页签的「AIX 打包」区（「打包并保存」= 打云端工程 /「直接上传AIX包」= 传本地 `npm run pack` 产物）；提审表单：智能体图标 / 名称 / 版本号 / 应用类别（生活 / 工作 / 娱乐 / 学习）/ Agent ID / 意图描述；页内提示「提审前请先前往真机调试页面……进行 aix 打包」
+  - 账户菜单里有**「样机申请」**真实入口（https://www.xmplus.cn/lite/10992112061662208 ）、开发者论坛、乐奇开放平台
+  - 自动化注意：Playwright 定位器对 Studio 的下拉菜单项常点不到（超时），用截图取坐标点；`aix` CLI 没有 upload / publish 命令，进 Studio 只能走网页
 - 真机：Rokid AI App 推送，或 `npx aix install/launch-page/launch-widget`（走 ADB）；按键 = 上/下/确认/返回，「乐奇」语音唤醒，Page 内 `enableWorldAwareness()` → `onHeadGesture('nod'|'shake')`（置信度阈值 + 去抖）
 
 ## 文档工具链（对外材料）
 
-- docx/pptx 一律脚本生成（`docs/make-proposal.mjs` / `make-deck.mjs`），docx 用 `docx` npm 包，pptx 用 `pptxgenjs`
+- docx/pptx 一律脚本生成（`docs/make-proposal.mjs` / `make-deck.mjs`，脚本与产物仅本地、仓库公开版不含），docx 用 `docx` npm 包，pptx 用 `pptxgenjs`
 - 生成后必须渲染目检：LibreOffice headless 转 PDF → `pdftoppm -png` 逐页看（本机：ZCode 预装工具 `~/.zcode/preinstalled-tools/production/bin/zcode-soffice` 经插件启动器调用，**不要直接调 soffice**——会弹错误框并留下垃圾配置）
 - docx 目录：生成后跑 docx 插件的 `add_toc_placeholders.py --auto` + `postcheck.py`（需 zcode-python，`-I` 参数）
 - 已修过的排版坑：封面色块行高 `exact` + 文档默认 1.3 倍行距 → 标题撑高裁掉副标题（改为显式单倍行距 + `atLeast`）；表格行高按字体回退计算
